@@ -279,7 +279,7 @@
   {#if task.source_refs.length}
     <p class="refs">
       {#each task.source_refs as ref}
-        <button class="citation" onclick={() => reader.openSource(ref)}>{t('View source {location}', { location: labelFor(ref) })}</button>
+        <button class="citation" data-ref={JSON.stringify(ref)} onclick={() => reader.openSource(ref)}>{t('View source {location}', { location: labelFor(ref) })}</button>
       {/each}
     </p>
   {/if}

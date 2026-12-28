@@ -1760,7 +1760,32 @@ dialog[open]::backdrop {
   margin-bottom: 1.1rem;
 }
 
-/* The bar clears the panel's close button, which floats in its corner. */
+/* The rail's pressed icon names the open side panel, so its views show no title of their own (the heading is there for
+   screen readers). Whatever comes first clears the panel's close button, which floats in the corner; an open or closed
+   question clears it by itself (QuestionThread). */
+.panel-head > .visually-hidden + * {
+  margin-right: 2.2rem;
+}
+
+.panel-head:not(:has(> :not(.visually-hidden))) + * > .panel-empty,
+.notes-panel > .panel-head:not(:has(> :not(.visually-hidden))) + * .group:first-child .items > :first-child .item {
+  padding-right: 2.2rem;
+}
+
+.notes-panel > .panel-head:not(:has(> :not(.visually-hidden))) + * .group:first-child .items > :first-child .item {
+  padding-top: 0;
+}
+
+/* With nothing to show in it, the header leaves no gap above the list either. */
+.source-list > .panel-head:not(:has(> :not(.visually-hidden))) {
+  position: absolute;
+}
+
+.panel-view > .panel-head:not(:has(> :not(.visually-hidden))) {
+  margin-bottom: 0;
+}
+
+/* Studio's bar keeps its title and clears the same button. */
 .panel-bar {
   display: flex;
   flex-wrap: wrap;

@@ -2,11 +2,21 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
-## 1.4.6
+## 1.4.8
 
 - **Waiting for a reply no longer looks as if Throughline has frozen.** While the teacher or Codex works, the sign has moving dots and counts the seconds, and moving lines hold the place where the reply will appear. After a while it also says that it is still working and that you can keep reading. For exercises, the sign says when the teacher has started writing.
 - **A message you send in Studio shows at once,** with "Working…" under it, instead of after Codex has started.
 - **A follow-up question scrolls into view when you send it,** so you see that it is being answered even under a long answer.
+## 1.4.7
+
+- **Source links preview their page everywhere.** Pointing at a link under a section's Sources, or at an exercise's "View source", now shows the page it opens, as citations in a lesson already did.
+
+## 1.4.6
+
+- **"Back to the passage" and "All questions" work while you are in the follow-up box.** With the box open but empty, pressing either button made the box shrink and the button move away, so nothing happened.
+- **A quoted passage has a × at its right end to remove it**, in Questions and Notes, instead of a "Remove quote" link below it.
+- **Questions, Notes and the list of sources start at the top of the side panel**, without a title: the highlighted icon at the right edge already says which one is open.
+- **Page references in the answers to your questions keep working after a reload.** They could turn into "source unverified" although the source was saved with the answer.
 
 ## 1.4.5
 

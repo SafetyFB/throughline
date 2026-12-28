@@ -35,7 +35,6 @@
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
-    width: 100%;
   }
 
   label {

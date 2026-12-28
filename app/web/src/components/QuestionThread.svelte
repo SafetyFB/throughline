@@ -268,6 +268,8 @@
     grid-template-columns: auto minmax(0, 1fr);
     gap: 0.3rem;
     align-items: start;
+    /* Lines the question up with its follow-ups, clear of the panel's close button. */
+    padding-right: 2.2rem;
   }
 
   .summary {
@@ -312,11 +314,6 @@
   }
 
   .your-notes { padding: 0; border: 0; background: none; color: var(--mine); font: inherit; font-weight: 600; cursor: pointer; }
-
-  /* An open thread's question lines up with its follow-ups, clear of the panel's close button. */
-  .thread.open .head {
-    padding-right: 2.2rem;
-  }
 
   /* Once an open thread's question scrolls away, one line of it stays at the top of the panel, clear of its close button. */
   .pin {
