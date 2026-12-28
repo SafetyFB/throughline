@@ -186,7 +186,7 @@
 
 <section id="branch-panel" class="panel-view" aria-labelledby="questions-title">
   <header class="panel-head">
-    <div class="panel-bar"><h2 id="questions-title">{t("Questions")}</h2></div>
+    <h2 id="questions-title" class="visually-hidden">{t("Questions")}</h2>
     <!-- How to ask is said until there is a question; the filter shows once it would change the list. -->
     {#if !questions.length}
       <p class="panel-intro">{t("Select a sentence or formula in a lesson, an exercise or the source reader to ask about it. The lesson keeps going unless you pause it.")}</p>
