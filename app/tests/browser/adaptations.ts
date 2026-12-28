@@ -464,6 +464,24 @@ export const REWRITES: SpecRewrite[] = [
     replace: "  await page.keyboard.press('Control+k');",
   },
   {
+    spec: 'recovery.spec.ts',
+    reason: 'A question can quote several passages, so each names its own lesson.',
+    find: "expect(body.selected_turn_id).toBe('a');",
+    replace: "expect(body.passages.map((p: { turn_id?: string }) => p.turn_id)).toEqual(['a']);",
+  },
+  {
+    spec: 'review.spec.ts',
+    reason: 'A question can quote several passages, so each names its own exercise.',
+    find: 'expect((await sent).postDataJSON().selected_task_id).toBeTruthy();',
+    replace: 'expect((await sent).postDataJSON().passages[0].task_id).toBeTruthy();',
+  },
+  {
+    spec: 'questions.spec.ts',
+    reason: 'A question can quote several passages, so each names its own exercise.',
+    find: "expect(body.selected_task_id).toBe('questions:0');",
+    replace: "expect(body.passages.map((p: { task_id?: string }) => p.task_id)).toEqual(['questions:0']);",
+  },
+  {
     spec: 'questions.spec.ts',
     reason: 'The side panel shows no title; click the open answer to leave the box.',
     find: "  await page.locator('#branch-panel h2').click();",

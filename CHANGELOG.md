@@ -2,6 +2,12 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.5.0
+
+- **You can quote several passages in one question**, to ask how they fit together: two formulas, or the lesson and the page of your notes it comes from. While you are writing a question, select another passage and choose **Add to your question**. The passages are numbered, so you can write "how does 1 lead to 2?", and the teacher is told where each one is from. From three on, each takes one line: point at it to read it whole.
+- **A follow-up can quote the lesson, an exercise or a source too.** Once you have started writing a follow-up, a passage you add goes into it. Before, it always started a new question.
+- **Click a passage in one of your questions to go to where it is from.** Every lesson passage you quoted is underlined in the lesson and opens the question.
+
 ## 1.4.7
 
 - **Source links preview their page everywhere.** Pointing at a link under a section's Sources, or at an exercise's "View source", now shows the page it opens, as citations in a lesson already did.

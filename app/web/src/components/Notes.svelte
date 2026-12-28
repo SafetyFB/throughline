@@ -275,7 +275,8 @@
         mark="save"
         onsubmit={add}
         header={target}
-        quote={quote ? { text: quote.passage, source: quote.source?.label, id: 'note-selection', mine: true } : null}
+        quotes={quote ? [{ text: quote.passage, from: quote.source?.label && t("From {source}", { source: quote.source.label }), id: 'note-selection' }] : []}
+        mine
         onremovequote={() => (learning.noteQuote = null)}
         compact
         imagesKey={draftKey}

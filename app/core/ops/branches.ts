@@ -5,10 +5,13 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Doc } from '../db/record';
 import { OperationError, type Records } from '../course/records';
+import { exerciseExcerpt, lectureExcerpt, type AskedPassage } from '../course/excerpts';
 import * as ops from '../course/operations';
 import { pyEqual } from '../course/pystr';
 import { createDeferred } from './teaching';
 import type { Operations } from './registry';
+
+export { exerciseExcerpt, lectureExcerpt };
 
 const requireText = ops.requireText;
 const IMAGE_NAME = /^[0-9a-f]{64}\.(png|jpg|gif|webp)$/;
@@ -27,27 +30,41 @@ export function validateImages(folder: string, request: Doc, key = 'images'): st
   return [...(images as string[])];
 }
 
-/** migrations.lecture_excerpt: what a side question keeps of the lesson its passage came from. */
-export function lectureExcerpt(turn: Doc): Doc {
-  const concept = ((((turn.prompt_snapshot as Doc | undefined) ?? {}).context as Doc | undefined) ?? {}).concept as Doc | undefined ?? {};
-  return {
-    id: turn.id,
-    concept_id: turn.concept_id || concept.id || null,
-    title: turn.title || concept.title || null,
-    status: turn.status ?? null,
-    text: turn.final_text || turn.text || '',
-    source_refs: turn.source_refs ?? [],
-  };
+const MAX_PASSAGES = 20;
+
+/** The request's quoted passages, in the order they were quoted; none when it names none (`selection` alone). */
+export function validatePassages(r: Records, request: Doc): AskedPassage[] {
+  if (!('passages' in request)) return [];
+  const bad = (message: string) => new OperationError('invalid_request', message);
+  if (!Array.isArray(request.passages) || request.passages.length > MAX_PASSAGES) throw bad(`passages must list at most ${MAX_PASSAGES} passages`);
+  return (request.passages as Doc[]).map((given) => {
+    if (typeof given !== 'object' || given === null || typeof given.text !== 'string' || !given.text.trim()) throw bad('Each passage needs its text');
+    const passage: AskedPassage = { text: given.text };
+    if (given.turn_id) {
+      if (typeof given.turn_id !== 'string' || r.turn(given.turn_id)?.channel !== 'mainline') throw new OperationError('invalid_selection', 'Selected passage must belong to a lecture');
+      passage.turn_id = given.turn_id;
+    }
+    if (given.task_id) {
+      if (typeof given.task_id !== 'string' || !r.all('practice_tasks').has(given.task_id)) throw new OperationError('invalid_selection', 'Selected passage must belong to an exercise');
+      passage.task_id = given.task_id;
+    }
+    if (given.source) {
+      const { source_id, revision, unit_id, label } = given.source as Record<string, unknown>;
+      if (![source_id, revision, unit_id].every((x) => typeof x === 'string')) throw bad('A passage from a source names its source_id, revision and unit_id');
+      const ref = { source_id, revision, unit_id } as { source_id: string; revision: string; unit_id: string };
+      ops.sourceUnit(r, ref); // an unknown location is refused
+      passage.source = { ...ref, ...(typeof label === 'string' && label ? { label } : {}) };
+    }
+    return passage;
+  });
 }
 
-/** branches.exercise_excerpt: the exercise or review question a passage came from, with what was written on it. */
-export function exerciseExcerpt(task: Doc): Doc {
-  const keep = ['id', 'concept_id', 'origin', 'kind', 'tests_concept_ids', 'question', 'parts', 'options', 'correct', 'answer', 'source_refs'];
-  const history = ((task.history as Doc[] | undefined) ?? []).map((entry) =>
-    Object.fromEntries(['action', 'question', 'answer', 'feedback', 'outcome', 'parts'].filter((k) => k in entry).map((k) => [k, entry[k]])),
-  );
-  return { ...Object.fromEntries(keep.filter((k) => k in task).map((k) => [k, task[k]])), history };
-}
+/** What `selection`, the one passage a question held before it could quote several, says of its first passage. */
+const selectionOf = (passage: AskedPassage) => (passage.source?.label ? `${passage.text}\n(${passage.source.label})` : passage.text);
+
+/** The list is kept only when `selection` and its lesson or exercise do not already say everything. */
+const kept = (passages: AskedPassage[], inThread = false) =>
+  passages.length > 1 || passages.some((p) => p.source || (inThread && (p.turn_id || p.task_id))) ? { passages } : {};
 
 function branchOf(r: Records, id: string): Doc | null {
   return (r.all('web_branches').get(id) as Doc | undefined) ?? null;
@@ -65,6 +82,10 @@ export function begin(r: Records, folder: string, request: Doc): Doc {
   const id = requireText(request, 'id');
   const question = requireText(request, 'question');
   const images = validateImages(folder, request);
+  const passages = validatePassages(r, request);
+  if (passages.length)
+    request = { ...request, selection: selectionOf(passages[0]), selected_turn_id: passages[0].turn_id ?? null, selected_task_id: passages[0].task_id ?? null };
+  const list = kept(passages).passages;
   const previous = branchOf(r, id);
   if (previous) {
     if (
@@ -72,6 +93,7 @@ export function begin(r: Records, folder: string, request: Doc): Doc {
       previous.selection !== (request.selection ?? '') ||
       (previous.selected_turn_id ?? null) !== (request.selected_turn_id ?? null) ||
       (previous.selected_task_id ?? null) !== (request.selected_task_id ?? null) ||
+      !sameList(previous.passages, list) ||
       !sameList(previous.images, images)
     )
       throw new OperationError('id_conflict', id);
@@ -109,6 +131,7 @@ export function begin(r: Records, folder: string, request: Doc): Doc {
     replies: [],
   };
   if (task) Object.assign(branch, { selected_task_id: taskId, selected_exercise: exerciseExcerpt(task) });
+  if (list) branch.passages = list;
   if (images.length) branch.images = images;
   r.put('web_branches', id, branch);
   return { branch };
@@ -192,14 +215,16 @@ export function reply(r: Records, folder: string, request: Doc): Doc {
   if (branch.from_sender) throw new OperationError('read_only', "A question that came with a shared course is the sender's; ask your own instead");
   const id = requireText(request, 'reply_id');
   const question = requireText(request, 'question');
-  const selection = 'selection' in request ? request.selection : '';
+  const passages = validatePassages(r, request);
+  const list = kept(passages, true).passages;
+  const selection = passages.length ? selectionOf(passages[0]) : 'selection' in request ? request.selection : '';
   if (typeof selection !== 'string') throw new OperationError('invalid_request', 'selection must be text');
   const images = validateImages(folder, request);
   if (!('replies' in branch)) branch.replies = [];
   const replies = branch.replies as Doc[];
   const previous = replies.find((x) => x.id === id);
   if (previous) {
-    if (previous.question !== question || previous.selection !== selection || !sameList(previous.images, images)) throw new OperationError('id_conflict', id);
+    if (previous.question !== question || previous.selection !== selection || !sameList(previous.passages, list) || !sameList(previous.images, images)) throw new OperationError('id_conflict', id);
     return { branch, reply: previous };
   }
   for (const turnId of [branch.turn_id, branch.supplement_turn_id, ...replies.map((x) => x.turn_id)]) {
@@ -208,6 +233,7 @@ export function reply(r: Records, folder: string, request: Doc): Doc {
     if (!turn || turn.status !== 'completed') throw new OperationError('incomplete_answer', 'Finish or regenerate the earlier reply before following up');
   }
   const item: Doc = { id, question, selection, turn_id: 'reply:' + branch.id + ':' + id, created_at: ops.now() };
+  if (list) item.passages = list;
   if (images.length) item.images = images;
   replies.push(item);
   r.put('web_branches', branch.id as string, branch);

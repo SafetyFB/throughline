@@ -194,7 +194,7 @@ export function passagesAt(layer: Layer, x: number, y: number): { ids: string[];
     for (const rect of range.getClientRects()) {
       if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
       if (!hit) hit = { ids: [], rect, ranges: [] };
-      hit.ids.push(id);
+      if (!hit.ids.includes(id)) hit.ids.push(id);
       hit.ranges.push(range);
       break;
     }

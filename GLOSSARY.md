@@ -16,6 +16,9 @@ _Avoid_: Chat history, slide file order.
 **Side question**: A local question or extension raised during the teaching mainline, whose scope depends on the current goal and course route.
 _Avoid_: Off-topic, irrelevant question.
 
+**Asked passage**: A passage quoted in a side question or a follow-up, with the lesson, exercise or source location it was selected in. A question may quote several; the first is the one "Back to the passage" returns to.
+_Avoid_: Highlight (the learner's own mark), attachment.
+
 **Route-aware question answering**: Choosing side-question depth using the current goal, prerequisites, upcoming topics, and known difficulties while preserving teaching continuity.
 _Avoid_: Always brief, always detailed, depth determined by question length.
 
