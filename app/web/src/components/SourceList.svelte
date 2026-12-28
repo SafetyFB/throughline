@@ -99,7 +99,7 @@
 
 <section class="source-list" {hidden} aria-labelledby="sources-title">
   <header class="panel-head">
-    <div class="panel-bar"><h2 id="sources-title">{t("Sources")}</h2></div>
+    <h2 id="sources-title" class="visually-hidden">{t("Sources")}</h2>
     {#if reader.source}
       <button class="btn btn-quiet btn-small btn-flush back" onclick={() => (reader.sourceList = false)}>
         <Icon icon={ArrowLeft} size={16} /> {t("Back to {title}", { title: reader.source.title })}

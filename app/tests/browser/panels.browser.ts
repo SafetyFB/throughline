@@ -73,3 +73,42 @@ test("a section note shows its words with its actions beside them, and no headin
   await expect(item.locator('.text')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('the ways out of an open question work while its empty box is being written in', async ({ page, course }) => {
+  const { errors } = await course('navigation_browser_fixture');
+  await page.getByRole('button', { name: 'Start lesson' }).click();
+  const paragraph = page.locator('.lesson-body p').filter({ hasText: 'This is a complete lesson paragraph' }).nth(5);
+  await dragSelect(page, paragraph);
+  await page.getByRole('button', { name: 'Ask about this passage' }).click();
+  const foot = page.locator('#branch-panel .panel-foot');
+  const box = page.locator('#question-input');
+  await box.click();
+  await page.keyboard.type('Why is this so?');
+  await page.keyboard.press('Enter');
+  const back = foot.getByRole('button', { name: 'Back to the passage' });
+  const all = foot.getByRole('button', { name: 'All questions' });
+  const tools = foot.getByRole('button', { name: 'Attach images' });
+
+  // Pressed slowly, as by hand: the box must not shrink and move the button away before the press ends.
+  const press = async (button: typeof back) => {
+    await box.click();
+    await expect(tools).toBeVisible();
+    const at = (await button.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    // A pressed button sinks by a pixel.
+    expect(Math.abs((await button.boundingBox())!.y - at.y)).toBeLessThan(3);
+    await page.mouse.up();
+  };
+
+  const returned = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/return'));
+  await press(back);
+  expect((await returned).ok()).toBe(true);
+  // Once the press is over, the empty box rests again.
+  await expect(tools).toBeHidden();
+  await press(all);
+  await expect(all).toHaveCount(0);
+  await expect(tools).toBeHidden();
+  expect(errors).toEqual([]);
+});
