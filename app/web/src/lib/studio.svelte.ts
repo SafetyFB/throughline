@@ -370,7 +370,7 @@ class StudioStore {
    * ways to begin (ADR 0027). While Codex is still starting, that is so when the host knows of no chat to open.
    */
   get starting() {
-    if (this.available === false || this.threadId || this.turns.length || this.pending.length) return false;
+    if (this.available === false || this.outgoing || this.threadId || this.turns.length || this.pending.length) return false;
     return this.available === true || this.known === 0;
   }
 

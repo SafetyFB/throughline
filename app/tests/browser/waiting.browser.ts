@@ -59,6 +59,7 @@ test('a message to Studio shows at once with Working under it, before Codex has 
   const working = page.locator('#course-studio .working');
   await expect(said).toHaveText('wait for me');
   await expect(working).toContainText('Working…');
+  await expect(page.locator('#course-studio .studio'), 'the start of a new chat gives way at once').not.toHaveClass(/starting/);
   expect(await working.locator('.live-dots').evaluate(moving)).toBe(3);
   await page.clock.fastForward(4000);
   await expect(working.locator('.waited')).toHaveText(/^\d+s$/);
@@ -82,6 +83,7 @@ test('a message Studio could not send goes back to the box', async ({ page, cour
   await page.keyboard.press('Enter');
   await expect(page.locator('#studio-input')).toContainText('wait for me');
   await expect(page.locator('#course-studio .turn')).toHaveCount(0);
+  await expect(page.locator('#course-studio .studio')).toHaveClass(/starting/);
 });
 
 test('a follow-up under a long answer comes into view when it is sent', async ({ page, course }) => {

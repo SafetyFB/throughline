@@ -20,9 +20,8 @@
     <p class="doing"><LiveDots />{label}{#if waited >= NOTICEABLE_WAIT}<span class="time" aria-hidden="true">{elapsed(waited)}</span>{/if}</p>
   {/if}
   <div class="lines" aria-hidden="true"><i></i><i></i><i></i></div>
-  {#if waited >= LONG_WAIT}
-    <p class="long" role="status">{t("Still working on it. This can take a while; you can keep reading meanwhile.")}</p>
-  {/if}
+  <!-- Its room is kept from the start, so it does not come in below the edge of a panel scrolled to this reply. -->
+  <p class="long" role="status">{#if waited >= LONG_WAIT}{t("Still working on it. This can take a while; you can keep reading meanwhile.")}{/if}</p>
 </div>
 
 <style>
@@ -35,6 +34,10 @@
     margin: 0;
     font-size: var(--step--1);
     color: var(--ink-soft);
+  }
+
+  .long {
+    min-height: 2lh;
   }
 
   .doing {
