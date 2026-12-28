@@ -493,6 +493,12 @@ export const REWRITES: SpecRewrite[] = [
     find: "  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",
     replace: "  await expect(page.locator('.lesson-body [data-tex]').first()).toBeAttached();\n  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",
   },
+  {
+    spec: 'reader.spec.ts',
+    reason: 'The lesson can still be loading at the first scroll, too short to reach 400; scroll again until it holds.',
+    find: "  await stage.evaluate((node) => node.scrollTo({ top: 400, behavior: 'instant' }));\n  await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBe(400);",
+    replace: "  await expect.poll(() => stage.evaluate((node) => (node.scrollTo({ top: 400, behavior: 'instant' }), node.scrollTop))).toBe(400);",
+  },
 ];
 
 /** Applies every rewrite and skip registered for `spec` to its source text, throwing if any target no longer matches. */
