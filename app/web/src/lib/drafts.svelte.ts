@@ -2,6 +2,7 @@
 // course in local storage so it survives moving between places, reloads and closing the browser. The library page's
 // Studio keeps its drafts apart from every course's. A course is named by its key (live.key).
 
+import type { ChipRange } from './editor';
 import { mine } from './storage';
 
 /** Drafts of the library page, and of Studio before a course exists, kept apart from every course's. */
@@ -30,7 +31,7 @@ class Drafts {
   }
 
   #scope(key: string) {
-    return key.replace(/^images:/, '').startsWith('studio:library:') || !this.#course ? LIBRARY_DRAFTS : `course:${this.#course}`;
+    return key.replace(/^(images|chips):/, '').startsWith('studio:library:') || !this.#course ? LIBRARY_DRAFTS : `course:${this.#course}`;
   }
 
   get(key: string): string {
@@ -49,6 +50,20 @@ class Drafts {
 
   setImages(key: string, names: string[]) {
     this.set(`images:${key}`, names.length ? JSON.stringify(names) : '');
+  }
+
+  /** The skills and files named in a draft, kept beside its text under `chips:<key>`, so they still name them later. */
+  chips(key: string): ChipRange[] {
+    try {
+      const chips = JSON.parse(this.get(`chips:${key}`) || '[]');
+      return Array.isArray(chips) ? chips.filter((c) => typeof c?.from === 'number' && typeof c.to === 'number' && c.chip?.path) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  setChips(key: string, chips: ChipRange[]) {
+    this.set(`chips:${key}`, chips.length ? JSON.stringify(chips) : '');
   }
 
   set(key: string, value: string) {

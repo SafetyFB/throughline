@@ -196,7 +196,7 @@
 
 {#snippet said(item: StudioItem)}
   {@const content = (item as Extract<StudioItem, { type: 'userMessage' }>).content}
-  <div class="user">
+  <div class="user" class:sending={item.id.startsWith('sending-')}>
     {#each content as input, i (i)}
       {#if input.type === 'text' && input.text.startsWith(CONTEXT)}
         {@const origin = host.studio.text?.('said', input.text.slice(CONTEXT.length)) ?? input.text.slice(CONTEXT.length)}
@@ -323,7 +323,7 @@
   {/if}
 
   {#if working && last && !answer && !(host.studio.hosted && turn.items.at(-1)?.id.startsWith('line-'))}
-    <p class="working" role="status"><span class="dot live-dot" aria-hidden="true"></span>{thinking || t("Working…")}</p>
+    <p class="working" role="status"><span class="dot live-dot" aria-hidden="true"></span>{studio.stopping && studio.stopping === studio.threadId ? t("Stopping…") : thinking || t("Working…")}</p>
   {/if}
   {#if answer}{@render message(answer)}{/if}
   {#if turn.status === 'interrupted'}
@@ -340,8 +340,12 @@
     min-width: 0;
   }
 
-  .user {
+  /* It rises as it is sent; Codex's copy then takes its place without rising again. */
+  .user.sending {
     animation: enter-rise var(--settle) var(--ease-out);
+  }
+
+  .user {
     justify-self: end;
     display: grid;
     gap: 0.3rem;

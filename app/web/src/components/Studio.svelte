@@ -1,16 +1,17 @@
 <script lang="ts">
   import { host } from '../lib/host.svelte';
   import Icon from './Icon.svelte';
-  import { X } from 'lucide';
+  import { ArrowDown, X } from 'lucide';
   import type { Completion, CompletionContext, CompletionSource } from '@codemirror/autocomplete';
   import type { EditorView } from '@codemirror/view';
-  import { insertChip, type ChipRange } from '../lib/editor';
+  import { chipsIn, insertChip } from '../lib/editor';
   import { t } from '../lib/i18n.svelte';
   import { api, ApiError } from '../lib/api';
   import { course as app } from '../lib/course.svelte';
   import { drafts } from '../lib/drafts.svelte';
   import { untrack } from 'svelte';
-  import { studio, studioProblem, type StudioMessage, type StudioScope } from '../lib/studio.svelte';
+  import { progressFor } from '../lib/questionProgress.svelte';
+  import { questionId, studio, studioProblem, type AsyncQuestion, type StudioMessage, type StudioScope } from '../lib/studio.svelte';
   import { ADD_FILES, COURSE_IDEAS, COURSE_STARTS } from '../lib/starts';
   import { duration, easing } from '../lib/motion';
   import type { Snippet } from 'svelte';
@@ -43,7 +44,6 @@
     const editor = view;
     requestAnimationFrame(() => editor.focus());
   });
-  let chips: ChipRange[] = [];
   let recalled = 0;
   let list = $state<HTMLElement>();
 
@@ -65,8 +65,10 @@
   const draftKey = $derived(`studio:${library ? 'library:' : ''}${studio.threadId ?? 'new'}`);
   const draft = $derived(drafts.get(draftKey));
   const images = $derived(drafts.images(draftKey));
+  const chips = $derived(drafts.chips(draftKey));
   // While Codex works and nothing is written, the button by the box stops it; with something written, it adds that.
   const stopping = $derived(studio.running && !draft.trim() && !images.length);
+  const halting = $derived(!!studio.stopping && studio.stopping === studio.threadId);
 
   // What Studio suggests in an empty chat (`lib/starts.ts`); each fills the box rather than sending. In a course,
   // adding files always shows and three more are drawn from the rest each time Studio opens, so the learner sees its
@@ -122,7 +124,7 @@
    * without picking it, as in a request filled in from elsewhere, still names that skill. */
   function message(text: string): Omit<StudioMessage, 'images'> {
     const points = (index: number) => [...text.slice(0, index)].length;
-    const found = chips.filter((c) => c.to <= text.length && text.slice(c.from, c.to).length === c.to - c.from);
+    const found = chipsIn(text, chips);
     for (const match of text.matchAll(/(^|\s)\$([\w:.-]+)/g)) {
       const from = (match.index ?? 0) + match[1].length;
       const skill = studio.skills.find((s) => s.name === match[2]);
@@ -132,6 +134,7 @@
     const unique = <T extends { path: string }>(items: T[]) => items.filter((item, i) => items.findIndex((x) => x.path === item.path) === i);
     return {
       text,
+      chips: [...found],
       elements: found.map((c) => ({ start: points(c.from), end: points(c.to) })),
       skills: unique(found.filter((c) => c.chip.kind === 'skill').map((c) => ({ name: c.chip.name, path: c.chip.path }))),
       mentions: unique(found.filter((c) => c.chip.kind === 'mention').map((c) => ({ name: c.chip.name, path: c.chip.path }))),
@@ -160,12 +163,22 @@
     // On the library page, a chat remembers the courses there were when it began, to offer the one Codex makes.
     if (library && studio.coursesBefore === null) studio.coursesBefore = (app.library?.courses ?? []).map((c) => c.name);
     try {
-      await studio.send({ ...sent, images: attached });
+      const { thread } = await studio.send({ ...sent, images: attached });
+      // What was written while a new chat began goes with it, rather than waiting in the next new chat.
+      if (studio.threadId === thread && draftKey !== key && !drafts.get(draftKey) && drafts.get(key)) {
+        drafts.setChips(draftKey, drafts.chips(key));
+        drafts.set(draftKey, drafts.get(key));
+        drafts.setChips(key, []);
+        drafts.set(key, '');
+      }
     } catch (e) {
       // Without Windows' sandbox, the choice to make shows in the transcript rather than as an error.
       if (e instanceof ApiError && e.code === 'studio_needs_sandbox') void studio.loadAccess();
       else app.error = studioProblem(e);
-      if (!drafts.get(key)) drafts.set(key, text);
+      if (!drafts.get(key)) {
+        drafts.setChips(key, sent.chips ?? []);
+        drafts.set(key, text);
+      }
       if (!drafts.images(key).length) drafts.setImages(key, attached);
     }
     busy = false;
@@ -214,11 +227,22 @@
     if (library && active && made.length === 1) void openMade(made[0].name);
   });
 
-  function recall() {
+  async function stop() {
+    try {
+      await studio.stop();
+    } catch (e) {
+      app.error = t('Codex could not be stopped: {error}', { error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  /** The message before or after the one recalled, while it is as it was recalled; past the newest, an empty box. */
+  function recall(older: boolean, text: string) {
     const sent = studio.sent;
-    if (!sent.length) return null;
-    recalled = Math.min(recalled + 1, sent.length);
-    return sent[sent.length - recalled];
+    if (text && (!recalled || sent.at(-recalled)?.text !== text)) return null;
+    const at = text ? recalled : 0;
+    if (older ? !sent.length : !at) return null;
+    recalled = older ? Math.min(at + 1, sent.length) : at - 1;
+    return recalled ? sent[sent.length - recalled] : { text: '', chips: [] };
   }
 
   // An empty chat has its box under the question; the first message, or a chat opened, puts it at the frame's foot.
@@ -264,19 +288,36 @@
   // (Markdown, an opened fold) is followed too, and scrolling up is never undone by the next piece of output.
   let following = $state(true);
   let scroller = $state<HTMLElement | null>(null);
+  /** Far enough from the end that a way back to it helps. */
+  let away = $state(false);
+  let foot = $state<HTMLElement>();
   const atEnd = (node: HTMLElement) => node.scrollHeight - node.scrollTop - node.clientHeight < 8;
   function toEnd() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    away = false;
   }
+  function follow() {
+    following = true;
+    toEnd();
+  }
+  // Questions asked in a message wait at the end of the transcript, so the way back says so.
+  const asked = $derived(
+    (studio.turns.at(-1)?.items ?? []).some((item) => {
+      const questions = (item as { questions?: AsyncQuestion[] | null }).questions;
+      return !!questions?.length && !progressFor(item.id).sent && !questions.some((_, i) => studio.replies.has(questionId(item.id, i)));
+    }),
+  );
   $effect(() => {
     const node = scrollParent(list);
     scroller = node;
     if (!node || !list) return;
     let last = node.scrollTop;
+    const look = () => (away = !following && node.scrollHeight - node.scrollTop - node.clientHeight > 80);
     const onScroll = () => {
       if (node.scrollTop < last - 2) following = atEnd(node);
       else if (atEnd(node)) following = true;
       last = node.scrollTop;
+      look();
     };
     // A wheel or touch upward means the learner wants to read back, even while output keeps the end moving.
     const onWheel = (event: WheelEvent) => {
@@ -286,8 +327,11 @@
     const grew = new ResizeObserver(() => {
       if (following) toEnd();
       last = node.scrollTop;
+      look();
     });
     grew.observe(list);
+    // What Codex waits on opens above the box and takes its room from the transcript.
+    if (foot) grew.observe(foot);
     node.addEventListener('scroll', onScroll, { passive: true });
     node.addEventListener('wheel', onWheel, { passive: true });
     node.addEventListener('touchmove', onTouch, { passive: true });
@@ -299,8 +343,12 @@
     };
   });
   // A message the learner sends, or another chat opened, brings the end back into view.
+  let shownThread: string | null | undefined;
   $effect(() => {
-    void [studio.threadId, studio.sent.length];
+    const [thread, sending] = [studio.threadId, studio.sending];
+    // A message that has gone out is no reason to move a learner who has scrolled up since.
+    if (thread === shownThread && !sending) return;
+    shownThread = thread;
     following = true;
     requestAnimationFrame(toEnd);
   });
@@ -347,7 +395,7 @@
     {:else if !studio.turns.length && !host.offer.learn}
       <!-- A reader sees the learner's chats; none means none. -->
       {#if !studio.threadId && !studio.loading}<p class="panel-empty">{t("No Studio chats in this course yet.")}</p>{/if}
-    {:else if !studio.turns.length}
+    {:else if !studio.turns.length && !studio.sending}
       <div class="welcome">
         {#if library}
           <h3 class="welcome-title">{t("What would you like to learn?")}</h3>
@@ -362,11 +410,10 @@
       {#each studio.turns as turn, i (turn.id)}
         <StudioTurn {turn} last={i === studio.turns.length - 1} />
       {/each}
-    {/if}
-    {#if host.offer.learn}
-      {#each studio.pending as request, i (request.id)}
-        <StudioRequest {request} focus={active && i === 0} />
-      {/each}
+      {#if studio.sending && studio.sending.thread === studio.threadId}
+        <!-- Codex starts on it, or while it works, takes it into the turn above. -->
+        <StudioTurn turn={{ id: 'sending', status: studio.running ? 'completed' : 'inProgress', items: [studio.sending.item], error: null }} last={!studio.running} />
+      {/if}
     {/if}
     {#if studio.available && !host.studio.hosted}<StudioSandbox />{/if}
     {#if studio.error && studio.available}<p class="error error-message" role="alert">{studio.error}</p>{/if}
@@ -385,22 +432,34 @@
   {/snippet}
   {#snippet tools()}
     {#if !host.studio.hosted}<StudioControls part="access" />{/if}
-    {#if studio.context !== null}
-      <span class="context" title={t("Share of the model's context this chat uses")}>{t("{percent}% context", { percent: Math.round(studio.context * 100) })}</span>
-    {/if}
-    {#if attaching}<span class="context" role="status">{t("Attaching…")}</span>{/if}
+    {#if attaching}<span class="attaching" role="status">{t("Attaching…")}</span>{/if}
   {/snippet}
   <!-- The model beside Send, as in Codex. While Codex works, one button stands there: Stop, until something is
        written to add to what it is doing. -->
   {#snippet actions()}
     {#if !host.studio.hosted}<StudioControls part="model" />{/if}
     {#if stopping}
-      <button type="button" class="btn btn-small btn-round btn-danger" onclick={() => void studio.stop()} aria-label={t("Stop")} title={t("Stop Codex")}>
+      <button type="button" class="btn btn-small btn-round btn-danger" aria-busy={halting} onclick={() => void stop()} aria-label={halting ? t("Stopping…") : t("Stop")} title={halting ? t("Stopping…") : t("Stop Codex")}>
         <span class="square" aria-hidden="true"></span>
       </button>
     {/if}
   {/snippet}
-  <div class="panel-foot">
+  <div class="panel-foot" bind:this={foot}>
+    {#if away}
+      <div class="to-end">
+        <button type="button" class="btn btn-small" class:btn-round={!asked} onclick={follow} aria-label={asked ? undefined : t("Scroll to the end")} title={t("Scroll to the end")}>
+          <Icon icon={ArrowDown} size={16} />{#if asked}{t("Codex has a question")}{/if}
+        </button>
+      </div>
+    {/if}
+    <!-- What Codex waits on stays in view here however far back the learner is reading. -->
+    {#if host.offer.learn}
+      <div class="requests" aria-live="polite">
+        {#each studio.pending as request (request.id)}
+          <StudioRequest {request} />
+        {/each}
+      </div>
+    {/if}
     {#each made as item (item.name)}
       <div class="made card" role="status">
         <span>{t("Codex made the course {course}.", { course: item.title ?? item.name })}</span>
@@ -425,7 +484,8 @@
         imagesAlone
         preview={false}
         {completions}
-        onchips={(found) => (chips = found)}
+        {chips}
+        onchips={(found) => drafts.setChips(draftKey, found)}
         onrecall={recall}
         onview={(editor) => (view = editor)}
         onfiles={attachFiles}
@@ -636,6 +696,34 @@
     margin: 0;
   }
 
+  /* Over the transcript's end, taking no room, so nothing moves when it comes and goes. */
+  .to-end {
+    position: absolute;
+    inset: auto 0 100%;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 0.5rem;
+    pointer-events: none;
+  }
+
+  .to-end .btn {
+    animation: enter-fade var(--quick) var(--ease-out);
+    background: var(--raised);
+    box-shadow: var(--shadow-card);
+    pointer-events: auto;
+  }
+
+  .requests {
+    display: grid;
+    gap: 0.5rem;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+
+  .requests:empty {
+    display: none;
+  }
+
   .square {
     width: 0.6rem;
     height: 0.6rem;
@@ -643,7 +731,7 @@
     background: currentColor;
   }
 
-  .context {
+  .attaching {
     flex: none;
     font-size: var(--step--2);
     color: var(--pencil);

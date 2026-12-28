@@ -183,6 +183,16 @@ export function chipsOf(state: EditorState): ChipRange[] {
   return found;
 }
 
+/** The chips that still cover the `$name` or `@path` they stand for: a draft's text can be replaced without them. */
+export const chipsIn = (text: string, kept: ChipRange[] = []) =>
+  kept.filter(({ from, to, chip }) => {
+    const label = text.slice(from, to);
+    return label.length === to - from && label.startsWith(chip.kind === 'skill' ? '$' : '@') && label.endsWith(chip.name);
+  });
+
+/** The effects that put `kept` back on `text`. */
+const restored = (text: string, kept?: ChipRange[]) => chipsIn(text, kept).map((c) => addChip.of(c));
+
 /** Puts a chip with `label` (and a space after it) in place of `from`–`to`, the cursor after it. */
 export function insertChip(view: EditorView, chip: Chip, label: string, from = view.state.selection.main.head, to = from) {
   const before = from > 0 && !/\s/.test(view.state.sliceDoc(from - 1, from)) ? ' ' : '';
@@ -195,6 +205,9 @@ export function insertChip(view: EditorView, chip: Chip, label: string, from = v
   });
   view.focus();
 }
+
+/** A message as it was written: its text and the chips in it. */
+export type SentText = { text: string; chips: ChipRange[] };
 
 export type EditorOptions = {
   value: string;
@@ -214,8 +227,11 @@ export type EditorOptions = {
   completions?: CompletionSource[];
   /** Called with the chips whenever they change. */
   onchips?: (chips: ChipRange[]) => void;
-  /** The up arrow in an empty box puts back what this returns, as Codex recalls the last message. */
-  onrecall?: () => string | null;
+  /** The chips in `value`, put back when the text is set from outside: a draft reopened, a message that did not go out. */
+  chips?: ChipRange[];
+  /** The arrows step through sent messages, from an empty box or from one just recalled (`text`), while the caret is at
+   * its end; what this returns replaces the text, and null leaves the arrow to move the caret. */
+  onrecall?: (older: boolean, text: string) => SentText | null;
   /** Hands over the editor, for inserting chips from outside it (an attached file). */
   onview?: (view: EditorView) => void;
 };
@@ -290,6 +306,20 @@ const look = EditorView.theme({
   '.cm-chip-mention': { backgroundColor: 'var(--rule)', color: 'var(--ink-soft)' },
 });
 
+/** Replaces the whole text, with its chips, leaving the caret after it. */
+function setText(view: EditorView, text: string, kept?: ChipRange[]) {
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, effects: restored(text, kept), selection: { anchor: text.length } });
+}
+
+function recall(view: EditorView, options: EditorOptions, older: boolean) {
+  const { main } = view.state.selection;
+  if (!main.empty || main.head !== view.state.doc.length) return false;
+  const found = options.onrecall?.(older, view.state.doc.toString());
+  if (!found) return false;
+  setText(view, found.text, found.chips);
+  return true;
+}
+
 function extensions(options: () => EditorOptions, placeholder: Compartment): Extension[] {
   const initial = options();
   return [
@@ -315,15 +345,8 @@ function extensions(options: () => EditorOptions, placeholder: Compartment): Ext
     Prec.high(keymap.of([{ key: 'Escape', run: () => (options().oncancel ? (options().oncancel!(), true) : false) }])),
     Prec.high(
       keymap.of([
-        {
-          key: 'ArrowUp',
-          run: (view) => {
-            const recalled = view.state.doc.length === 0 ? options().onrecall?.() : null;
-            if (!recalled) return false;
-            view.dispatch({ changes: { from: 0, insert: recalled }, selection: { anchor: recalled.length } });
-            return true;
-          },
-        },
+        { key: 'ArrowUp', run: (view) => recall(view, options(), true) },
+        { key: 'ArrowDown', run: (view) => recall(view, options(), false) },
       ]),
     ),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
@@ -352,6 +375,8 @@ export function editor(node: HTMLElement, initial: EditorOptions) {
     parent: node,
     state: EditorState.create({ doc: initial.value, extensions: extensions(() => options, placeholder) }),
   });
+  const kept = restored(initial.value, initial.chips);
+  if (kept.length) view.dispatch({ effects: kept });
   initial.onview?.(view);
   return {
     update(next: EditorOptions) {
@@ -360,7 +385,7 @@ export function editor(node: HTMLElement, initial: EditorOptions) {
       options = next;
       if (next.value !== view.state.doc.toString()) {
         // Text set from outside (a request filled in, a draft brought back) leaves the caret after it, to go on from.
-        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next.value }, selection: { anchor: next.value.length } });
+        setText(view, next.value, next.chips);
       }
       // Attributes are read from the options when the view updates; an empty transaction makes it read them again.
       if (changed) view.dispatch({});

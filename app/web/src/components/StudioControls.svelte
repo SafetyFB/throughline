@@ -27,13 +27,12 @@
     { id: 'max', label: 'Max' },
   ];
 
-  // The teacher's model and effort are Settings' (lane D); until it is ported, the page does not know them and Studio
-  // names Codex's default.
-  const teacherModel = $derived('');
+  // Until the learner picks Studio's own, it runs on the teacher's model and effort, from Settings.
+  const teacherModel = $derived(app.settings?.model ?? '');
   // A course from someone else's package (ADR 0020), whose Studio is the one on screen.
   const shared = $derived(!!app.setting('imported') && studio.scope === 'course');
   const model = $derived(studio.choice.model || teacherModel);
-  const effort = $derived(studio.choice.effort || 'medium');
+  const effort = $derived(studio.choice.effort || app.settings?.effort || 'medium');
   const entry = (id: string) => studio.models?.find((m) => (id ? m.id === id : m.default));
   const modelName = (id: string) => entry(id)?.name ?? (id || t('Codex default'));
   const efforts = $derived.by(() => {
