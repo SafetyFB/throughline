@@ -347,6 +347,8 @@ const messages = {
   "Remove quote": "移除引用",
   "Remove quote {number}": "移除第 {number} 段引用",
   "Quoted passages": "引用的内容",
+  "Show the whole passage": "显示整段内容",
+  "Show on one line": "收成一行",
   "From an exercise": "出自练习",
   "Remove where this came from": "移除出处",
   "Rename": "重命名",

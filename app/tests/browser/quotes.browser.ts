@@ -30,7 +30,7 @@ test('a question quotes passages from the lesson and a source, and each goes bac
   const first = page.locator('.lesson-body p').filter({ hasText: 'Two paths reach the same detector' });
   const second = page.locator('.lesson-body p').filter({ hasText: 'This is the core reason' });
 
-  await select(page, first, 260);
+  await select(page, first, 5000);
   await expect(ask).toHaveText('Ask about this passage');
   await ask.click();
   await expect(quotes).toHaveCount(1);
@@ -48,8 +48,24 @@ test('a question quotes passages from the lesson and a source, and each goes bac
   await expect(line).toBeAttached();
   await select(page, line, 400);
   await ask.click();
-  await expect(quotes).toHaveCount(3);
-  await expect(foot).toContainText('From lecture-2.pdf, p. 2');
+  await expect(foot).toContainText('lecture-2.pdf, p. 2');
+
+  // Three take one line each, numbered; a click opens one, and pointing at it shows it whole.
+  await expect(foot.locator('.asked-passage .number')).toHaveText(['1', '2', '3']);
+  const lines = foot.getByRole('button', { name: 'Show the whole passage' });
+  await expect(lines).toHaveCount(3);
+  for (const line of await lines.all()) expect((await line.boundingBox())!.height).toBeLessThan(40);
+  // One that fits its line has nothing more to show.
+  await lines.nth(1).hover();
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await lines.first().hover();
+  await expect(page.getByRole('tooltip')).toContainText('Two paths reach the same detector');
+  await lines.first().click();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(lines).toHaveCount(2);
+  await foot.getByRole('button', { name: 'Show on one line' }).click();
+  await expect(lines).toHaveCount(3);
 
   await foot.getByRole('button', { name: 'Remove quote 2' }).click();
   await expect(quotes).toHaveCount(2);

@@ -16,7 +16,8 @@ export type Quote = {
   scrollY?: number;
 };
 
-export type ShownQuote = { text: string; from?: string; id?: string; key?: string; go?: () => void };
+/** `from` says in full where it is from, `at` in short, for a passage on one line. */
+export type ShownQuote = { text: string; from?: string; at?: string; id?: string; key?: string; go?: () => void };
 
 export function asPassage(quote: Quote): AskedPassage {
   return {

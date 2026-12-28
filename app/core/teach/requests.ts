@@ -17,6 +17,7 @@ const PASSAGES =
   '\n"passages", on the question or on an entry of its replies, lists every passage the learner quoted there, in order; "selection" is only the first. ' +
   'Each says where it was selected: turn_id is a lesson (selected_lecture, one of quoted_lectures, or the current mainline lesson), task_id an exercise (selected_exercise or one of quoted_exercises, ' +
   'to be treated as selected_exercise is), and source a location in the course sources; one with none of these is from an answer in this conversation or from other course text. ' +
+  'When there are several, the learner sees them numbered from 1 in this order and may name them by number ("1", "passage 2", "第二段"); say what a passage is about rather than only its number. ' +
   'Read each passage in its own setting. When there are several, answer about them together: the learner usually wants them compared or connected, so say how they relate and where they differ, including in notation.';
 
 export function questionContext(branch: Doc, mainlineText: string | null, inSnapshot: boolean): string {

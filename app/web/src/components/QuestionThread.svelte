@@ -44,7 +44,7 @@
     const passages = passagesOf(item);
     return passages.map((p) => ({
       text: p.text,
-      from: passages.length > 1 || p.source ? learning.passageFrom(p, question.restore_point.concept_id) : undefined,
+      ...(passages.length > 1 || p.source ? learning.passageFrom(p, question.restore_point.concept_id) : {}),
       go: learning.goToPassage(question, p),
     }));
   }

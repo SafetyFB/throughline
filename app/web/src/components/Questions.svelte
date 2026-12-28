@@ -96,7 +96,7 @@
   // One passage from the lesson at hand needs no label; several say where each is from when it is somewhere else.
   const shownQuote = (quote: Quote, i: number) => ({
     text: quote.text,
-    from: quote.source ? t("From {source}", { source: quote.source }) : quotes.length > 1 ? learning.passageFrom(asPassage(quote), course.viewingId) : undefined,
+    ...(quote.source ? { from: t("From {source}", { source: quote.source }), at: quote.source } : quotes.length > 1 ? learning.passageFrom(asPassage(quote), course.viewingId) : {}),
     id: !thread && i === 0 ? 'branch-selection' : undefined,
     key: JSON.stringify(asPassage(quote)),
   });

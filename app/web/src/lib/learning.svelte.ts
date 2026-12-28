@@ -1100,11 +1100,11 @@ class Learning {
   }
 
   /** Where a quoted passage is from, when that is not the lesson of the section `here`. */
-  passageFrom(passage: AskedPassage, here?: string | null): string | undefined {
-    if (passage.source?.label) return t("From {source}", { source: passage.source.label });
-    if (passage.task_id) return t("From an exercise");
+  passageFrom(passage: AskedPassage, here?: string | null): { from?: string; at?: string } {
+    if (!passage.source?.label && passage.task_id) return { from: t("From an exercise"), at: t("Exercise") };
     const section = course.turn(passage.turn_id)?.section_id;
-    return section && section !== here ? t("From {source}", { source: course.section(section)?.title ?? section }) : undefined;
+    const at = passage.source?.label ?? (section && section !== here ? (course.section(section)?.title ?? section) : undefined);
+    return at ? { from: t("From {source}", { source: at }), at } : {};
   }
 
   /** Goes to where a question's passage was selected, or undefined when there is no such place to go to. */
