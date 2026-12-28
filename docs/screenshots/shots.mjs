@@ -1,6 +1,6 @@
-// Takes the README screenshots from a host.py serving a build.py library: node shots.mjs <port> <en|zh-CN> <out-dir>
+// Takes the README screenshots from a host.ts serving a build.py library: node shots.mjs <port> <en|zh-CN> <out-dir>
 // The six screenshots in each language are docs/images/{library,lesson,reader,questions,studio,review}-<lang>.png.
-import { chromium } from '../../web/node_modules/playwright/index.mjs';
+import { chromium } from '../../app/node_modules/playwright/index.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +28,9 @@ await page.goto(base);
 await settle();
 if (await continueButton().isVisible()) { await continueButton().click(); await settle(); }
 
-// All courses: include the app rail and its controls.
-await button(L('All courses', '全部课程')).click();
+// All courses, from the list under the course's name.
+await page.locator('#switch-course').click();
+await page.locator('#course-picker #open-courses').click();
 await settle();
 await page.screenshot({ path: file('library') });
 
