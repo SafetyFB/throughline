@@ -2,9 +2,13 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
-## 1.4.4
+## 1.4.5
 
 - **You can drag a PDF source to move around it.** Drag a blank part of the page with the mouse, up and down or, when zoomed in, sideways. Dragging across text still selects it.
+
+## 1.4.4
+
+- **A course's cover has the same colour in Studio as in your library.** Studio could show it in another colour, one that didn't match the mark beside the course's name either.
 
 ## 1.4.3
 
