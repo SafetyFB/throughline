@@ -344,10 +344,10 @@
       </div>
     {:else if studio.available === null && studio.loading && !studio.starting}
       <p class="panel-empty opening-line" aria-busy="true" role="status">{t("Starting Codex…")}</p>
-    {:else if !studio.turns.length && !host.offer.learn}
+    {:else if !studio.shownTurns.length && !host.offer.learn}
       <!-- A reader sees the learner's chats; none means none. -->
       {#if !studio.threadId && !studio.loading}<p class="panel-empty">{t("No Studio chats in this course yet.")}</p>{/if}
-    {:else if !studio.turns.length}
+    {:else if !studio.shownTurns.length}
       <div class="welcome">
         {#if library}
           <h3 class="welcome-title">{t("What would you like to learn?")}</h3>
@@ -359,8 +359,8 @@
         {/if}
       </div>
     {:else}
-      {#each studio.turns as turn, i (turn.id)}
-        <StudioTurn {turn} last={i === studio.turns.length - 1} />
+      {#each studio.shownTurns as turn, i (turn.id)}
+        <StudioTurn {turn} last={i === studio.shownTurns.length - 1} />
       {/each}
     {/if}
     {#if host.offer.learn}

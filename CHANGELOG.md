@@ -2,6 +2,12 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.4.6
+
+- **Waiting for a reply no longer looks as if Throughline has frozen.** While the teacher or Codex works, the sign has moving dots and counts the seconds, and moving lines hold the place where the reply will appear. After a while it also says that it is still working and that you can keep reading. For exercises, the sign says when the teacher has started writing.
+- **A message you send in Studio shows at once,** with "Working…" under it, instead of after Codex has started.
+- **A follow-up question scrolls into view when you send it,** so you see that it is being answered even under a long answer.
+
 ## 1.4.5
 
 - **You can drag a PDF source to move around it.** Drag a blank part of the page with the mouse, up and down or, when zoomed in, sideways. Dragging across text still selects it.

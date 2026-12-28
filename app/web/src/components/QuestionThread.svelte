@@ -13,6 +13,7 @@
   import { markdown } from '../lib/markdown';
   import { lessonStatus } from '../lib/format';
   import TurnControls from './TurnControls.svelte';
+  import WaitingReply from './WaitingReply.svelte';
   import AttachedImages from './AttachedImages.svelte';
   import SuggestedChange from './SuggestedChange.svelte';
   import SuggestedMemory from './SuggestedMemory.svelte';
@@ -71,6 +72,13 @@
     return () => observer.disconnect();
   });
 
+  /** Under a long answer a follow-up lands out of sight, and nothing would seem to happen: it comes into view. */
+  function arrive(reply: HTMLElement, id: string) {
+    if (learning.focusReply !== id) return;
+    learning.focusReply = null;
+    requestAnimationFrame(() => reply.scrollIntoView({ block: 'center', behavior: scrollBehavior() }));
+  }
+
   function backToQuestion() {
     node?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
   }
@@ -109,10 +117,13 @@
 </script>
 
 <!-- Every question the learner asks reads the same way, quote first, so a follow-up looks like the question that opened the thread. -->
-{#snippet answered(turn: Turn)}
+{#snippet answered(turn: Turn, followUp = false)}
   {@const text = course.texts.get(turn.id)}
   {#if text}
     <div class="prose answer" data-turn-id={turn.id} use:passage={{ section: turn.section_id, anchor: { turn_id: turn.id } }} use:markdown={{ passage: true, language: locale.language, text, refs: course.refs.get(turn.id) ?? [], onSource: (r) => reader.openSource(r), streaming: turn.status === 'running' }}></div>
+  {:else if turn.status === 'running'}
+    <!-- The header right above the first answer says it is being written; a follow-up may be far below it. -->
+    <WaitingReply {turn} label={followUp ? t("The teacher is responding") : undefined} />
   {/if}
   {#if turn.status !== 'completed' && turn.status !== 'running'}
     <div class="state">
@@ -205,6 +216,8 @@
       </p>
       {#if supplementText}
         <div class="prose" data-turn-id={supplement.id} use:passage={{ section: supplement.section_id, anchor: { turn_id: supplement.id } }} use:markdown={{ passage: true, language: locale.language, text: supplementText, refs: course.refs.get(supplement.id) ?? [], onSource: (r) => reader.openSource(r), streaming: supplement.status === 'running' }}></div>
+      {:else if supplement.status === 'running'}
+        <WaitingReply turn={supplement} label={t("The teacher is responding")} />
       {/if}
       {#if supplement.status !== 'completed' && supplement.status !== 'running'}
         <div class="state">
@@ -216,14 +229,14 @@
 
   {#each question.replies ?? [] as item (item.id)}
     {@const turn = course.turn(item.turn_id)}
-    <section class="reply">
+    <section class="reply" use:arrive={item.id}>
       <div class="asked card">
         {#if item.selection}<blockquote class="prose asked-passage" use:markdown={{ passage: false, language: locale.language, text: item.selection }}></blockquote>{/if}
         <div class="prose title" use:markdown={{ passage: false, language: locale.language, text: item.question }}></div>
         <AttachedImages images={item.images ?? []} small />
       </div>
       {#if turn}
-        {@render answered(turn)}
+        {@render answered(turn, true)}
       {:else}
         <div class="state">
           <p class="decision">{t("This reply did not start. Try again.")}</p>

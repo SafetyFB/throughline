@@ -1,12 +1,16 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { host } from '../lib/host.svelte';
   import Icon from './Icon.svelte';
+  import LiveDots from './LiveDots.svelte';
   import { Check, Image } from 'lucide';
   import { markdown, questionText, type FileLink } from '../lib/markdown';
   import StudioQuestions from './StudioQuestions.svelte';
   import { locale, t } from '../lib/i18n.svelte';
   import { course as app } from '../lib/course.svelte';
   import { reader } from '../lib/reader.svelte';
+  import { clock } from '../lib/clock.svelte';
+  import { elapsed, NOTICEABLE_WAIT } from '../lib/format';
   import { innerCommand } from '../lib/command';
   import { CONTEXT, outputTail, parseReply, studio, type CommandAction, type StudioItem, type StudioTurn, type StudioUserInput } from '../lib/studio.svelte';
 
@@ -31,6 +35,9 @@
       app.error = e instanceof Error ? e.message : String(e);
     }
   }
+
+  // A message being sent shows at once, and does not come in again when Codex's own copy takes its place.
+  const rise = untrack(() => turn.id === 'outgoing' || !studio.outgoing);
 
   type Text = Extract<StudioUserInput, { type: 'text' }>;
   type Command = Extract<StudioItem, { type: 'commandExecution' }>;
@@ -157,28 +164,17 @@
   let opened = $state(false);
   const folded = $derived(foldable && !opened);
 
-  let now = $state(Date.now());
-  $effect(() => {
-    if (!working) return;
-    const clock = setInterval(() => (now = Date.now()), 1000);
-    return () => clearInterval(clock);
-  });
-  function duration(ms: number) {
-    const seconds = Math.max(1, Math.round(ms / 1000));
-    const minutes = Math.floor(seconds / 60);
-    return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
-  }
   const took = $derived(
     turn.durationMs ? turn.durationMs
     : turn.startedAt && turn.completedAt ? (turn.completedAt - turn.startedAt) * 1000
-    : turn.startedAt && working ? now - turn.startedAt * 1000
+    : turn.startedAt && working ? clock.now - turn.startedAt * 1000
     : null,
   );
   const steps = $derived(rows.reduce((n, r) => n + (r.kind === 'tools' ? r.items.length : 1), 0));
   const foldLabel = $derived(
     took === null ? t('Worked through {count} steps', { count: steps })
-    : working ? t('Working for {time}', { time: duration(took) })
-    : t('Worked for {time}', { time: duration(took) }),
+    : working ? t('Working for {time}', { time: elapsed(took) })
+    : t('Worked for {time}', { time: elapsed(took) }),
   );
 
   // While Codex works, the heading of its newest reasoning says what it is thinking about, as Codex shows it.
@@ -196,7 +192,7 @@
 
 {#snippet said(item: StudioItem)}
   {@const content = (item as Extract<StudioItem, { type: 'userMessage' }>).content}
-  <div class="user">
+  <div class="user" class:rise>
     {#each content as input, i (i)}
       {#if input.type === 'text' && input.text.startsWith(CONTEXT)}
         {@const origin = host.studio.text?.('said', input.text.slice(CONTEXT.length)) ?? input.text.slice(CONTEXT.length)}
@@ -323,7 +319,7 @@
   {/if}
 
   {#if working && last && !answer && !(host.studio.hosted && turn.items.at(-1)?.id.startsWith('line-'))}
-    <p class="working" role="status"><span class="dot live-dot" aria-hidden="true"></span>{thinking || t("Working…")}</p>
+    <p class="working" role="status"><LiveDots /><span>{thinking || t("Working…")}</span>{#if took !== null && took >= NOTICEABLE_WAIT}<span class="waited" aria-hidden="true">{elapsed(took)}</span>{/if}</p>
   {/if}
   {#if answer}{@render message(answer)}{/if}
   {#if turn.status === 'interrupted'}
@@ -340,8 +336,11 @@
     min-width: 0;
   }
 
-  .user {
+  .user.rise {
     animation: enter-rise var(--settle) var(--ease-out);
+  }
+
+  .user {
     justify-self: end;
     display: grid;
     gap: 0.3rem;
@@ -619,6 +618,22 @@
 
   .ended.error {
     color: var(--danger);
+  }
+
+  /* The one line that says Codex is still at it stands out from the finished steps above it. */
+  .working {
+    padding-block: 0.3rem;
+    font-size: var(--step-0);
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .waited {
+    flex: none;
+    font-size: var(--step--1);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
   }
 
   .plan-text {

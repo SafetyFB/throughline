@@ -1,6 +1,6 @@
 // Today's formatting helpers (web/src/lib/format.ts).
 import { locale, t, type MessageKey } from './i18n.svelte';
-import type { TurnStatus } from './course.svelte';
+import type { Turn, TurnStatus } from './course.svelte';
 import type { EvidenceKind, PartStatus, PracticeAction, Task } from './learning.svelte';
 
 type Tone = 'good' | 'caution' | 'danger' | 'accent' | 'plain';
@@ -67,6 +67,20 @@ export const partLabels: Record<PartStatus, { label: MessageKey; tone: Tone }> =
 
 /** Open until solved; a skipped exercise is closed without an outcome (ADR 0011). */
 export const open = (task: Task) => task.status !== 'skipped' && !solved(task);
+
+/** A wait says how long it has taken once it passes the first of these, and that it is a long one after the second (ms). */
+export const NOTICEABLE_WAIT = 2_000;
+export const LONG_WAIT = 8_000;
+
+/** When the learner began waiting for a turn, in milliseconds: a step written ahead starts before it is asked for. */
+export const waitingSince = (turn: Turn) => Math.max(turn.started_at, turn.revealed_at ?? 0) * 1000;
+
+/** How long something has taken: "12s", "1m 5s". */
+export function elapsed(ms: number) {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
 
 /** How long ago a time in seconds was, as a list of chats or sessions says it: "5 min. ago", "yesterday", "3 days ago". */
 export function ago(seconds: number | null | undefined, now = Date.now()) {

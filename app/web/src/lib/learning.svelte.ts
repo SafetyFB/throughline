@@ -255,6 +255,8 @@ class Learning {
   quote = $state<Quote | null>(null);
   openQuestion = $state<string | null>(null);
   focusThread = $state<string | null>(null);
+  /** A follow-up just sent, brought into view once its row is here. */
+  focusReply: string | null = null;
   noteQuote = $state<NoteQuote | null>(null);
   focusAnnotation = $state<string | null>(null);
   editAnnotation = $state(false);

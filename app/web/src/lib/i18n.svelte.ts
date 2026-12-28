@@ -834,6 +834,8 @@ const messages = {
   "The new exercises could not be written:": "新练习没能出好：",
   "The response was interrupted. Please try again.": "回复已中断，请重试。",
   "The teacher is responding": "老师正在回复",
+  "The teacher is writing the reply": "老师正在写回复",
+  "Still working on it. This can take a while; you can keep reading meanwhile.": "仍在处理，可能需要一些时间。你可以先继续阅读。",
   "What does this exercise or one of its parts mean?": "这道练习或其中某一问是什么意思？",
   "What should be different": "希望有什么不同",
   "Writing another exercise": "正在再出一道练习",

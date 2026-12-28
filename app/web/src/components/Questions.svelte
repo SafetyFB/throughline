@@ -131,6 +131,7 @@
     const target = thread;
     const id = newId();
     const withImages = attached.length ? { images: attached } : {};
+    learning.focusReply = target ? id : null;
     const result = await (target
       ? learning.reply(target.id, { id, question: text, selection: quote?.text ?? '', ...withImages })
       : learning.ask({
