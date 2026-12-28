@@ -2,6 +2,10 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.4.6
+
+- **Source links preview their page everywhere.** Pointing at a link under a section's Sources, or at an exercise's "View source", now shows the page it opens, as citations in a lesson already did.
+
 ## 1.4.5
 
 - **You can drag a PDF source to move around it.** Drag a blank part of the page with the mouse, up and down or, when zoomed in, sideways. Dragging across text still selects it.

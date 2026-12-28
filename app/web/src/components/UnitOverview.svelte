@@ -61,7 +61,7 @@
         {#each sources as ref}
           {@const v = verification(ref.verification)}
           <li>
-            <button class="btn btn-quiet btn-small btn-flush" onclick={() => reader.openSource(ref)}>
+            <button class="btn btn-quiet btn-small btn-flush" data-ref={JSON.stringify(ref)} onclick={() => reader.openSource(ref)}>
               {sourceTitle(ref.source_id)}, {labelFor(ref)}
             </button>
             <span class="chip chip-{v.tone}">{t(v.label)}</span>
@@ -80,7 +80,7 @@
       <ul>
         {#each setAside as ref}
           <li>
-            <button class="btn btn-quiet btn-small btn-flush" onclick={() => reader.openSource(ref)}>
+            <button class="btn btn-quiet btn-small btn-flush" data-ref={JSON.stringify(ref)} onclick={() => reader.openSource(ref)}>
               {sourceTitle(ref.source_id)}, {labelFor(ref)}
             </button>
             <span class="chip chip-caution">{ref.disposition === 'deferred' ? t("Deferred") : t("Not checked yet")}</span>

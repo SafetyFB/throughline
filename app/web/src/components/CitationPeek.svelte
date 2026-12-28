@@ -8,7 +8,9 @@
 
   /** A citation's page, shown when the learner points at the citation: the source, the page itself (or an
    * excerpt, for a text source) and whether it was checked against the original. Clicking the citation, or
-   * the card, opens the reader; the card is only a larger target for the pointer, so the keyboard uses the citation. */
+   * the card, opens the reader; the card is only a larger target for the pointer, so the keyboard uses the citation.
+   * Any button that opens a source location gets the card by carrying it in `data-ref`, as the links under a section's
+   * Sources and on an exercise do. */
   const verification = (value: string | undefined): { label: MessageKey; tone: string } =>
     value === 'verified' ? { label: 'Checked', tone: 'good' } : { label: 'Not checked yet', tone: 'caution' };
 
@@ -40,7 +42,7 @@
     return text.slice(0, 320).replace(/\s\S*$/, '') + '…';
   });
 
-  const citation = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('.citation[data-ref]') : null);
+  const citation = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('button[data-ref]') : null);
 
   function enter(event: Event) {
     // A drag that selects text across a citation is not pointing at it, and the card would get in its way.
