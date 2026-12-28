@@ -396,6 +396,74 @@
     settle = setTimeout(land, behavior === 'smooth' ? 1000 : 150);
   }
 
+  // Dragging blank paper moves the pages, as in other PDF readers; a drag that starts on text selects it. Touch scrolls
+  // by itself, so this is for the mouse.
+  let overText = $state(false);
+  let panning = $state(false);
+
+  /** Whether a point is on text or just beside it, so the gaps between lines and words still start a selection. */
+  function nearText(x: number, y: number) {
+    const reach = 8 * scale;
+    return [[0, 0], [0, -reach], [0, reach], [-reach, 0], [reach, 0]].some(([dx, dy]) => {
+      const on = document.elementFromPoint(x + dx, y + dy);
+      return !!on && !!scroller?.contains(on) && !!on.closest('.textLayer span, .note, .problem');
+    });
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!event.buttons) overText = nearText(event.clientX, event.clientY);
+  }
+
+  function startPan(event: MouseEvent) {
+    const node = scroller;
+    if (!node || event.button !== 0 || event.shiftKey || event.ctrlKey) return;
+    const view = node.getBoundingClientRect();
+    if (event.clientX >= view.left + node.clientWidth || event.clientY >= view.top + node.clientHeight) return; // a scrollbar
+    if (nearText(event.clientX, event.clientY)) return;
+    // The browser would start a selection or drag the page's picture. What else a press does is done here instead.
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    node.focus({ preventScroll: true });
+
+    let { clientX: x, clientY: y } = event;
+    const listening = new AbortController();
+    const options = { capture: true, signal: listening.signal };
+    const stop = () => {
+      listening.abort();
+      panning = false;
+    };
+    window.addEventListener('mousemove', (e) => {
+      if (!(e.buttons & 1)) return stop(); // released where the page could not see it
+      if (!panning) {
+        if (Math.hypot(e.clientX - x, e.clientY - y) < 4) return; // still a click
+        panning = true;
+        // The learner takes over from a jump that is still scrolling.
+        clearTimeout(settle);
+        jumping = null;
+      }
+      node.scrollBy({ left: x - e.clientX, top: y - e.clientY, behavior: 'instant' });
+      x = e.clientX;
+      y = e.clientY;
+    }, options);
+    window.addEventListener('mouseup', (e) => {
+      // Letting go over a highlight is not a click on it (SelectionAsk).
+      if (panning) e.stopPropagation();
+      stop();
+    }, options);
+    window.addEventListener('blur', stop, options);
+    stopPan = stop;
+  }
+
+  let stopPan: (() => void) | undefined;
+  onDestroy(() => stopPan?.());
+
+  // The hand stays closed when the drag leaves the reader.
+  $effect(() => {
+    if (!panning) return;
+    document.documentElement.classList.add('panning-pages');
+    return () => document.documentElement.classList.remove('panning-pages');
+  });
+
   function setZoom(value: number) {
     zoom = Math.min(Math.max(value, 0.5), 3);
     fit = false;
@@ -438,8 +506,8 @@
   </div>
 
   <!-- Focusable so the pages can be scrolled with the keyboard. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="pages" bind:this={scroller} onscroll={onScroll} onscrollend={() => jumping !== null && land()} data-source-label={label} tabindex="0" role="region" aria-label={label}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div class="pages" class:over-text={overText} onpointermove={onPointerMove} onmousedown={startPan} bind:this={scroller} onscroll={onScroll} onscrollend={() => jumping !== null && land()} data-source-label={label} tabindex="0" role="region" aria-label={label}>
 
     {#if failed}
       <p class="problem error-message">{t("This PDF could not be displayed here. Open the original instead.")}</p>
@@ -627,6 +695,16 @@
     gap: 1rem;
     outline: none;
     overflow-anchor: none;
+    cursor: grab;
+  }
+
+  .pages.over-text {
+    cursor: text;
+  }
+
+  :global(html.panning-pages),
+  :global(html.panning-pages *) {
+    cursor: grabbing !important;
   }
 
   .pdf-page {
