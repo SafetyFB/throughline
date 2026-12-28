@@ -2,6 +2,10 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.4.3
+
+- **Throughline no longer says Codex could not reply when it did.** On Windows, the check of Codex sometimes ended with "EBUSY: resource busy or locked" because its temporary folder was still in use for a moment, even though Codex had answered.
+
 ## 1.4.2
 
 - **A long line of code no longer stretches the page.** Wide code blocks and tables scroll sideways in place; before, the whole lesson could run past the edge of its sheet.
