@@ -465,6 +465,12 @@ export const REWRITES: SpecRewrite[] = [
   },
   {
     spec: 'questions.spec.ts',
+    reason: 'The side panel shows no title; click the open answer to leave the box.',
+    find: "  await page.locator('#branch-panel h2').click();",
+    replace: "  await thread.locator('.answer').first().click();",
+  },
+  {
+    spec: 'questions.spec.ts',
     reason: 'Start shows a first step written ahead, complete at once (ADR 0009), so the lesson can end before its text has loaded; wait for the text.',
     find: "  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",
     replace: "  await expect(page.locator('.lesson-body [data-tex]').first()).toBeAttached();\n  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",

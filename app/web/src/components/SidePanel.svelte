@@ -147,7 +147,7 @@
     user-select: none;
   }
 
-  /* The close button floats in the corner, level with the heading each view opens with. */
+  /* The close button floats in the corner, level with the first row of each view. */
   .close {
     top: 0.7rem;
     right: 0.6rem;

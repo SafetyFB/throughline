@@ -2,6 +2,13 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.4.6
+
+- **"Back to the passage" and "All questions" work while you are in the follow-up box.** With the box open but empty, pressing either button made the box shrink and the button move away, so nothing happened.
+- **A quoted passage has a × at its right end to remove it**, in Questions and Notes, instead of a "Remove quote" link below it.
+- **Questions, Notes and the list of sources start at the top of the side panel**, without a title: the highlighted icon at the right edge already says which one is open.
+- **Page references in the answers to your questions keep working after a reload.** They could turn into "source unverified" although the source was saved with the answer.
+
 ## 1.4.5
 
 - **You can drag a PDF source to move around it.** Drag a blank part of the page with the mouse, up and down or, when zoomed in, sideways. Dragging across text still selects it.

@@ -30,6 +30,15 @@ describe('learning routes', () => {
     await idle();
     expect((await call('POST', `${base}/questions/q1/replies`, { id: 'r1', question: 'More?' })).json.result.reply.id).toBe('r1');
     await idle();
+    // Opening the section brings each answer with the source locations its citations open, as reading the turn does.
+    const section = (await call('GET', `${base}/sections/${asked.json.result.branch.restore_point.concept_id}`)).json;
+    const question = section.questions.find((q: { id: string }) => q.id === 'q1');
+    for (const id of [question.turn_id, question.replies[0].turn_id]) {
+      const stored = (await call('GET', `${base}/turns/${encodeURIComponent(id)}`)).json.source_refs;
+      expect(stored.length).toBeGreaterThan(0);
+      expect(section.turns[id]).toBeString();
+      expect(section.refs[id]).toEqual(stored);
+    }
     expect((await call('POST', `${base}/questions/q1/return`)).json.result.branch.returned).toBe(true);
     expect((await call('POST', `${base}/questions/nope/choice`, { choice: 'accept' })).status).toBe(404);
 

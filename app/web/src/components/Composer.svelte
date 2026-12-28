@@ -105,7 +105,13 @@
   const hintId = $derived(`${id ?? 'composer'}-keys`);
 
   let focused = $state(false);
-  const resting = $derived(compact && !focused && !dragging && !uploading && !value.trim() && !images.length && !quote);
+  // A press outside the box takes its focus before the click lands. Resting then would move what is being pressed (the
+  // buttons above the box, the end of the list) out from under the pointer, so the box waits for the press to end.
+  let held = $state(false);
+  const release = () => {
+    if (held) setTimeout(() => (held = false));
+  };
+  const resting = $derived(compact && !focused && !held && !dragging && !uploading && !value.trim() && !images.length && !quote);
 
   const ready = $derived(!disabled && !uploading && (allowEmpty || value.trim() !== '' || (imagesAlone && images.length > 0)));
 
@@ -178,6 +184,14 @@
   const url = (name: string) => imageUrl(`/api/images/${encodeURIComponent(name)}`);
 </script>
 
+<svelte:window
+  onpointerdowncapture={(event) => {
+    if (compact && focused && event.button === 0) held = true;
+  }}
+  onpointerupcapture={release}
+  onpointercancelcapture={release}
+/>
+
 <form
   class="composer"
   class:dragging
@@ -209,11 +223,13 @@
   {/if}
   {#if quote}
     <div class="quote">
-      <blockquote id={quote.id} class="prose asked-passage" class:mine={quote.mine} use:markdown={{ passage: false, language: locale.language, text: quote.text }}></blockquote>
-      <p class="from">
-        {#if quote.source}<span>{t("From {source}", { source: quote.source })}</span>{/if}
-        <button type="button" class="link" onclick={onremovequote}>{t("Remove quote")}</button>
-      </p>
+      <div class="asked-passage" class:mine={quote.mine}>
+        <blockquote id={quote.id} class="prose" use:markdown={{ passage: false, language: locale.language, text: quote.text }}></blockquote>
+        <button type="button" class="btn btn-quiet btn-round btn-mini btn-close" onclick={onremovequote} aria-label={t("Remove quote")} title={t("Remove quote")}>
+          <Icon icon={X} size={16} />
+        </button>
+      </div>
+      {#if quote.source}<p class="from">{t("From {source}", { source: quote.source })}</p>{/if}
     </div>
   {/if}
   <div
@@ -360,10 +376,26 @@
     margin: 0.5rem 0.75rem 0;
   }
 
-  .from {
+  /* The passage scrolls beside its × rather than under it. */
+  .quote .asked-passage {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding-right: 0.3rem;
+    overflow: hidden;
+  }
+
+  .quote blockquote {
+    flex: 1;
+    min-width: 0;
+    max-height: 7.4rem;
+    margin: 0;
+    overflow: auto;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .from {
     font-size: var(--step--1);
     color: var(--pencil);
   }

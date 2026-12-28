@@ -77,7 +77,7 @@ const matchingRef = (a: Doc, b: Doc) => a.source_id === b.source_id && a.revisio
 export function sectionBodies(r: Records, plan: Plan, sectionId: string): Doc {
   if (!plan.concepts.some((c) => c.id === sectionId)) throw new OperationError('unknown_concept', sectionId);
   const turns: Record<string, string> = {};
-  // Each lesson's cited source locations, which its citations open in the reader.
+  // Each lesson's and answer's cited source locations, which its citations open in the reader.
   const refs: Record<string, unknown[]> = {};
   for (const row of r.db.all<{ id: string; text: string; source_refs: string | null }>(
     "SELECT t.id, x.text, x.source_refs FROM turns t JOIN turn_texts x ON x.turn_id = t.id WHERE t.section_id = ? AND t.channel = 'mainline'",
@@ -122,13 +122,13 @@ export function sectionBodies(r: Records, plan: Plan, sectionId: string): Doc {
       disposition: m.disposition,
       reason: (m.reason as string | undefined) ?? '',
     }));
-  return { section_id: sectionId, turns, refs, attempts, checks, overview: overview(r, plan, ctx), exercises, links, set_aside, ...learningBodies(r, sectionId, turns) };
+  return { section_id: sectionId, turns, refs, attempts, checks, overview: overview(r, plan, ctx), exercises, links, set_aside, ...learningBodies(r, sectionId, turns, refs) };
 }
 
 /** What the section's learning views read beyond its lessons (lane A): its exercises as the practice view shows them
- * (question, parts, history: practice.list's tasks), its side questions with their answers' texts, and its key points.
+ * (question, parts, history: practice.list's tasks), its side questions with their answers' texts and citations, and its key points.
  * A section's are a few kilobytes; the whole course's are hundreds, so they come with the section, not the first load. */
-function learningBodies(r: Records, sectionId: string, turns: Record<string, string>): Doc {
+function learningBodies(r: Records, sectionId: string, turns: Record<string, string>, refs: Record<string, unknown[]>): Doc {
   const tasks = r
     .list<Doc>('practice_tasks')
     .filter((t) => t.concept_id === sectionId || ((t.tests_concept_ids as string[] | undefined) ?? []).includes(sectionId));
@@ -137,8 +137,10 @@ function learningBodies(r: Records, sectionId: string, turns: Record<string, str
     const ids = [branch.turn_id, branch.supplement_turn_id, ...((branch.replies as Doc[] | undefined) ?? []).map((x) => x.turn_id)].filter((x): x is string => typeof x === 'string');
     for (const id of ids) {
       if (id in turns) continue;
-      const row = r.db.get<{ text: string }>('SELECT text FROM turn_texts WHERE turn_id = ?', id);
-      if (row) turns[id] = shown(row.text);
+      const row = r.db.get<{ text: string; source_refs: string | null }>('SELECT text, source_refs FROM turn_texts WHERE turn_id = ?', id);
+      if (!row) continue;
+      turns[id] = shown(row.text);
+      if (row.source_refs) refs[id] = JSON.parse(row.source_refs);
     }
   }
   const points = r.db.get<{ points: string }>('SELECT points FROM key_point_bodies WHERE section_id = ?', sectionId);
