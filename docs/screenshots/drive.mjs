@@ -9,7 +9,7 @@
 //   studio <message>             send a message in the course's Studio
 //   drill [way]                  start a session in Review: "Test me" (考考我), or Go over it by default
 //   shot <file> [selector|-] [button ...]   click the buttons, then take a screenshot (or of one element)
-import { chromium } from '../../web/node_modules/playwright/index.mjs';
+import { chromium } from '../../app/node_modules/playwright/index.mjs';
 
 const [port, command, ...args] = process.argv.slice(2);
 const browser = await chromium.launch();

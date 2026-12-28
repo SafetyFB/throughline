@@ -1,5 +1,5 @@
 // Prints the lecture notes and problem sets in src/ as PDFs, as a course's source files: node pdf.mjs <out-dir>
-import { chromium } from '../../web/node_modules/playwright/index.mjs';
+import { chromium } from '../../app/node_modules/playwright/index.mjs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
