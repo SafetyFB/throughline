@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { SKILL_FILES } from '../local/assets';
 import { LIBRARY_MARKER, installSkill, migrate, welcome, writeLibraryAgents } from '../local/setup';
 import { Launcher, installLauncher, isOldThroughlineShortcut, repairWindowsShortcuts, windowsShortcutCandidates } from '../local/launcher';
-import { CodexStatus, result } from '../local/checks';
+import { CodexStatus, codexAnswers, removeFolder, result } from '../local/checks';
 import { archived, setArchived } from '../local/library/library';
 import { fixtureCourse, REPO, tempDir } from './fixtures';
 
@@ -297,5 +297,41 @@ describe('the Codex checks', () => {
     expect(probes).toBe(2);
     found = false;
     expect((await status.view()).checks.map((c) => c.id)).toEqual(['codex']);
+  });
+
+  const busy = () => Object.assign(new Error("EBUSY: resource busy or locked, rm 'probe'"), { code: 'EBUSY' });
+  const replies = { run: async (_: unknown, { emit }: { emit: (e: never) => void }) => emit({ kind: 'final', text: 'OK' } as never) };
+
+  test("a probe folder that cannot be deleted does not hide Codex's reply", async () => {
+    const seen: string[] = [];
+    const check = await codexAnswers('m', replies as never, async (folder) => {
+      seen.push(folder);
+      throw busy();
+    });
+    expect(check).toMatchObject({ id: 'answers', ok: true, detail: '', fix: '' });
+    expect(seen).toHaveLength(1);
+  });
+
+  test("a probe folder that cannot be deleted does not hide Codex's own error", async () => {
+    const fails = { run: async () => Promise.reject(new Error('not signed in')) };
+    const check = await codexAnswers('m', fails, () => Promise.reject(busy()));
+    expect(check).toMatchObject({ ok: false, detail: 'not signed in' });
+  });
+
+  test('a folder still in use is deleted once it is let go, and left behind if it never is', async () => {
+    const folder = tempDir();
+    let attempts = 0;
+    await removeFolder(folder, 1000, (path) => {
+      if (++attempts < 3) throw busy();
+      rmSync(path, { recursive: true });
+    });
+    expect(attempts).toBe(3);
+    expect(existsSync(folder)).toBe(false);
+
+    const held = tempDir();
+    await removeFolder(held, 60, () => {
+      throw busy();
+    });
+    expect(existsSync(held)).toBe(true);
   });
 });
