@@ -1,7 +1,8 @@
 // The page's live copy of a course: the first load, the changes after it, and bodies loaded on demand.
 //
 // A live row is its table's typed columns. The `data` column (fields kept from the old format that no column holds:
-// key orders, turn metrics, evidence source refs) never goes to the page: a field the page needs becomes a column.
+// key orders, turn metrics, evidence source refs) never goes to the page: a field the page needs becomes a column, or,
+// for one added since the format was fixed, is named in FROM_DATA and sent as if it were one.
 //
 // First load: every live table's rows, as arrays of columns (compact), read in one transaction with the `seq` of the
 // last change it includes. Changes: the server watches `PRAGMA data_version`, which moves whenever any connection, in
@@ -22,17 +23,27 @@ const LIMITED: Record<string, string> = {
   interactions: 'SELECT * FROM (SELECT {columns} FROM interactions ORDER BY sequence DESC LIMIT 20) ORDER BY sequence',
 };
 
+/** JSON fields kept in `data` that the page needs. An older 1.x keeps them there when it rewrites a record, so they need
+ * no new course format (docs/stability.md), which a column would. */
+const FROM_DATA: Record<string, string[]> = { side_questions: ['passages'], side_question_replies: ['passages'] };
+
 export class LiveCopy {
   private columns = new Map<string, string[]>();
   private json: Map<string, Set<string>>;
   private selects = new Map<string, string>();
+  /** What each table's rows are read with: its columns, and the FROM_DATA fields under their names. */
+  private lists = new Map<string, string>();
 
   constructor(private db: Db) {
     this.json = jsonColumns(db);
     for (const [table, pk] of Object.entries(LIVE)) {
       const columns = columnsOf(db, table).filter((c) => c !== 'data');
-      this.columns.set(table, columns);
-      this.selects.set(table, `SELECT ${columns.join(', ')} FROM ${table} WHERE ${pk.map((c) => `${c} IS ?`).join(' AND ')}`);
+      const fields = FROM_DATA[table] ?? [];
+      const list = [...columns, ...fields.map((f) => `data -> '$.${f}' AS ${f}`)].join(', ');
+      this.columns.set(table, [...columns, ...fields]);
+      for (const field of fields) this.json.get(table)!.add(field);
+      this.lists.set(table, list);
+      this.selects.set(table, `SELECT ${list} FROM ${table} WHERE ${pk.map((c) => `${c} IS ?`).join(' AND ')}`);
     }
   }
 
@@ -56,7 +67,7 @@ export class LiveCopy {
     return this.db.read(() => {
       const tables: Record<string, Table> = {};
       for (const table of Object.keys(LIVE)) {
-        const columns = this.columns.get(table)!.join(', ');
+        const columns = this.lists.get(table)!;
         const rows = this.db.all<Record<string, Value>>((LIMITED[table] ?? `SELECT {columns} FROM ${table}`).replace('{columns}', columns));
         tables[table] = { columns: this.columns.get(table)!, rows: rows.map((r) => this.encode(table, r)) };
       }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Quotes from './Quotes.svelte';
+  import type { ShownQuote } from '../lib/quotes';
   import { ArrowUp, Check, Image, Paperclip, Sigma, X } from 'lucide';
   import type { Snippet } from 'svelte';
   import { editor, type ChipRange } from '../lib/editor';
@@ -13,7 +15,7 @@
 
   /**
    * The one writing box. Everything that becomes part of what is sent sits inside its frame: where it goes (`header`),
-   * a quoted passage, the text, a preview of its math, attached images, and the tools and send button along the bottom.
+   * the passages it quotes, the text, a preview of its math, attached images, and the tools and send button along the bottom.
    * Actions on what the box belongs to (hints, going back to a passage) stay outside it.
    */
   let {
@@ -30,7 +32,8 @@
     onclose,
     closeLabel,
     oncancel,
-    quote,
+    quotes = [],
+    mine = false,
     onremovequote,
     imagesKey,
     imagesAlone = false,
@@ -66,9 +69,10 @@
     closeLabel?: string;
     /** Escape in the text calls this, as when editing something already saved. */
     oncancel?: () => void;
-    /** The passage the message is about; `mine` draws it in the learner's highlight green (a note), else the asked yellow. */
-    quote?: { text: string; source?: string; id?: string; mine?: boolean } | null;
-    onremovequote?: () => void;
+    /** The passages the message is about; `mine` draws them in the learner's highlight green (a note), else the asked yellow. */
+    quotes?: ShownQuote[];
+    mine?: boolean;
+    onremovequote?: (index: number) => void;
     /** The draft key the attached images are kept under (drafts.images); without one the box takes no images. */
     imagesKey?: string;
     /** Images alone are enough to send, as for an answer worked on paper. */
@@ -111,7 +115,7 @@
   const release = () => {
     if (held) setTimeout(() => (held = false));
   };
-  const resting = $derived(compact && !focused && !held && !dragging && !uploading && !value.trim() && !images.length && !quote);
+  const resting = $derived(compact && !focused && !held && !dragging && !uploading && !value.trim() && !images.length && !quotes.length);
 
   const ready = $derived(!disabled && !uploading && (allowEmpty || value.trim() !== '' || (imagesAlone && images.length > 0)));
 
@@ -221,15 +225,9 @@
       {/if}
     </div>
   {/if}
-  {#if quote}
+  {#if quotes.length}
     <div class="quote">
-      <div class="asked-passage" class:mine={quote.mine}>
-        <blockquote id={quote.id} class="prose" use:markdown={{ passage: false, language: locale.language, text: quote.text }}></blockquote>
-        <button type="button" class="btn btn-quiet btn-round btn-mini btn-close" onclick={onremovequote} aria-label={t("Remove quote")} title={t("Remove quote")}>
-          <Icon icon={X} size={16} />
-        </button>
-      </div>
-      {#if quote.source}<p class="from">{t("From {source}", { source: quote.source })}</p>{/if}
+      <Quotes {quotes} {mine} onremove={onremovequote} />
     </div>
   {/if}
   <div
@@ -374,30 +372,6 @@
     display: grid;
     gap: 0.15rem;
     margin: 0.5rem 0.75rem 0;
-  }
-
-  /* The passage scrolls beside its × rather than under it. */
-  .quote .asked-passage {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.4rem;
-    padding-right: 0.3rem;
-    overflow: hidden;
-  }
-
-  .quote blockquote {
-    flex: 1;
-    min-width: 0;
-    max-height: 7.4rem;
-    margin: 0;
-    overflow: auto;
-    font-size: inherit;
-    color: inherit;
-  }
-
-  .from {
-    font-size: var(--step--1);
-    color: var(--pencil);
   }
 
   .preview {

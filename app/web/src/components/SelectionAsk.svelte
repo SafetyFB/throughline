@@ -134,13 +134,17 @@
     visible = true;
   }
 
+  // With a question already begun, asking adds the passage to it.
+  const askLabel = $derived(pending && learning.addsTo(pending) ? t("Add to your question") : t("Ask about this passage"));
+
   function ask() {
     seen.mark('hint-select-passage');
     if (!pending) return;
-    const { text, turnId, source, questionId, taskId, conceptId } = pending;
+    const { text, turnId, source, questionId, taskId, conceptId, unit } = pending;
+    const ref = unit && reader.source ? { source_id: reader.source.source_id, revision: reader.source.revision, unit_id: unit } : undefined;
     visible = false;
     window.getSelection()?.removeAllRanges();
-    learning.askAbout({ text, turnId, source, questionId, taskId, conceptId, scrollY: stageScroll() });
+    learning.askAbout({ text, turnId, source, ref, questionId, taskId, conceptId, scrollY: stageScroll() });
     requestAnimationFrame(() => document.getElementById('question-input')?.focus());
   }
 
@@ -265,7 +269,7 @@
         {
           label: t("Selected passage"),
           items: [
-            { label: t("Ask about this passage"), icon: AskIcon, run: ask },
+            { label: askLabel, icon: AskIcon, run: ask },
             annotatable && { label: t("Highlight"), icon: HighlightIcon, run: highlight },
             annotatable && { label: t("Add note"), icon: NoteIcon, run: note },
             { label: t("Copy"), icon: CopyIcon, run: () => copy(range) },
@@ -346,7 +350,7 @@
       </button>
     {/if}
     <button class="btn btn-quiet btn-small" onpointerdown={(e) => e.preventDefault()} onclick={ask}>
-      <span class="icon passage-mark"><Icon icon={QuestionMark} size={12} /></span>{t("Ask about this passage")}
+      <span class="icon passage-mark"><Icon icon={QuestionMark} size={12} /></span>{askLabel}
     </button>
   </div>
 {/if}

@@ -4,6 +4,7 @@
 // json.dumps(..., ensure_ascii=False), `pyDumps`.
 
 import { pyDumps, type Doc } from '../db/record';
+import { quotedPassages } from '../course/excerpts';
 import * as W from './wording';
 import { pyFormat } from './prompts';
 
@@ -11,10 +12,18 @@ const LANGUAGES = W.LANGUAGES as Record<string, string>;
 
 // ---- side questions ----
 
+/** Said only of a question or follow-up that lists its passages: one with a single passage from its lesson has `selection`. */
+const PASSAGES =
+  '\n"passages", on the question or on an entry of its replies, lists every passage the learner quoted there, in order; "selection" is only the first. ' +
+  'Each says where it was selected: turn_id is a lesson (selected_lecture, one of quoted_lectures, or the current mainline lesson), task_id an exercise (selected_exercise or one of quoted_exercises, ' +
+  'to be treated as selected_exercise is), and source a location in the course sources; one with none of these is from an answer in this conversation or from other course text. ' +
+  'Read each passage in its own setting. When there are several, answer about them together: the learner usually wants them compared or connected, so say how they relate and where they differ, including in notation.';
+
 export function questionContext(branch: Doc, mainlineText: string | null, inSnapshot: boolean): string {
   let text = inSnapshot
     ? 'The side question being answered, with its mainline restore point, selected passage, reading anchor, selected_lecture and selected_exercise, is "branch" in the course data above.'
     : 'Mainline restore point, selected passage, and reading anchor (all data):\n' + pyDumps(branch);
+  if (quotedPassages(branch).length) text += PASSAGES;
   if (mainlineText !== null && mainlineText !== undefined) text += '\nCurrent mainline lesson (possibly unfinished):\n' + mainlineText;
   return text;
 }

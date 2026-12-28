@@ -9,6 +9,7 @@
   import { course } from '../lib/course.svelte';
   import { learning, type Question } from '../lib/learning.svelte';
   import { reader } from '../lib/reader.svelte';
+  import { asPassage, passagesOf, type Quote } from '../lib/quotes';
   import { drafts } from '../lib/drafts.svelte';
   import { host } from '../lib/host.svelte';
   import { panelCoversLesson } from '../lib/media';
@@ -64,7 +65,7 @@
     for (const q of questions) for (const id of learning.questionTurnIds(q)) course.ensureText(id);
   });
   const matches = (q: Question) => {
-    const text = [q.question, q.selection, ...(q.replies ?? []).map((r) => r.question), ...learning.questionTurnIds(q).map((id) => course.texts.get(id) ?? '')].join(' ').toLowerCase();
+    const text = [q.question, ...[q, ...(q.replies ?? [])].flatMap((x) => passagesOf(x).map((p) => p.text)), ...(q.replies ?? []).map((r) => r.question), ...learning.questionTurnIds(q).map((id) => course.texts.get(id) ?? '')].join(' ').toLowerCase();
     return words.every((w) => text.includes(w));
   };
   const groups = $derived(groupBySection(questions.filter(matches), scope, sectionOf));
@@ -88,20 +89,21 @@
   // The box at the bottom follows up on the open thread, or asks a new question when none is open. A thread that came
   // with a shared course takes no follow-ups (ADR 0020), so with one open the box asks a new question.
   const thread = $derived(questions.find((q) => q.id === learning.openQuestion && !q.from_sender));
-  // A passage chosen in a lesson starts a new question; one chosen in an answer follows up on that answer's thread.
-  $effect(() => {
-    const quote = learning.quote;
-    if (quote) learning.openQuestion = quote.questionId ?? null;
-  });
-  const quote = $derived(learning.quote && (learning.quote.questionId ?? null) === (thread?.id ?? null) ? learning.quote : null);
+  // Each box keeps the passages quoted in it, as it keeps its draft; learning.askAbout says which box a passage goes to.
+  const quotes = $derived(learning.quotes(thread?.id ?? null));
   // A passage from an exercise belongs to the exercise's section, wherever the exercise was shown.
-  const section = $derived(quote?.conceptId ?? course.viewingId);
+  const section = $derived(quotes[0]?.conceptId ?? course.viewingId);
+  // One passage from the lesson at hand needs no label; several say where each is from when it is somewhere else.
+  const shownQuote = (quote: Quote, i: number) => ({
+    text: quote.text,
+    from: quote.source ? t("From {source}", { source: quote.source }) : quotes.length > 1 ? learning.passageFrom(asPassage(quote), course.viewingId) : undefined,
+    id: !thread && i === 0 ? 'branch-selection' : undefined,
+    key: JSON.stringify(asPassage(quote)),
+  });
 
   function setOpen(q: Question, value: boolean) {
     if (value) learning.openQuestion = q.id;
     else if (learning.openQuestion === q.id) learning.openQuestion = null;
-    // A quote waits for the box it was taken for; switching threads leaves it behind.
-    if (learning.quote && (learning.quote.questionId ?? null) !== learning.openQuestion) learning.quote = null;
   }
 
   // Leaving a thread goes back to the list, at the question just left: a long answer may have scrolled the rest away.
@@ -129,26 +131,27 @@
     const attached = images;
     const key = draftKey;
     const target = thread;
+    const quoted = quotes;
     const id = newId();
+    const withPassages = quoted.length ? { passages: quoted.map(asPassage) } : {};
     const withImages = attached.length ? { images: attached } : {};
     const result = await (target
-      ? learning.reply(target.id, { id, question: text, selection: quote?.text ?? '', ...withImages })
+      ? learning.reply(target.id, { id, question: text, ...withPassages, ...withImages })
       : learning.ask({
           id,
           question: text,
           ...withImages,
-          selection: quote ? (quote.source ? `${quote.text}\n(${quote.source})` : quote.text) : '',
-          selected_turn_id: quote?.turnId ?? null,
-          selected_task_id: quote?.taskId ?? null,
+          ...withPassages,
           main_turn_id: currentLesson?.id ?? null,
-          anchor: { scroll_y: quote?.scrollY ?? stageScroll(), concept_id: section },
+          anchor: { scroll_y: quoted[0]?.scrollY ?? stageScroll(), concept_id: section },
           pause: learning.pause,
         }));
     busy = false;
     if (!result) return;
     if (drafts.get(key) === text) drafts.set(key, '');
     if (JSON.stringify(drafts.images(key)) === JSON.stringify(attached)) drafts.setImages(key, []);
-    if (quote) learning.quote = null;
+    // A passage quoted while this was being sent stays for the next question.
+    learning.setQuotes(target?.id ?? null, learning.quotes(target?.id ?? null).filter((q) => !quoted.includes(q)));
     if (!target) {
       learning.pause = false;
       learning.openQuestion = id;
@@ -252,15 +255,15 @@
           value={draft}
           onvalue={(value) => drafts.set(draftKey, value)}
           label={thread ? t("Follow-up question") : t("Side question")}
-          placeholder={thread ? t("Ask a follow-up about this…") : quote ? t("What would you like explained about this passage?") : t("What would you like explained?")}
+          placeholder={thread ? t("Ask a follow-up about this…") : quotes.length > 1 ? t("What would you like explained about these passages?") : quotes.length ? t("What would you like explained about this passage?") : t("What would you like explained?")}
           submitLabel={thread ? t("Send follow-up") : t("Ask")}
           disabled={busy || !canReply}
           onsubmit={send}
           header={target}
           onclose={thread ? closeThread : undefined}
           closeLabel={t("Ask a new question instead")}
-          quote={quote ? { text: quote.text, source: thread ? undefined : quote.source, id: thread ? undefined : 'branch-selection' } : null}
-          onremovequote={() => (learning.quote = null)}
+          quotes={quotes.map(shownQuote)}
+          onremovequote={(index) => learning.setQuotes(thread?.id ?? null, quotes.filter((_, i) => i !== index))}
           compact
           imagesKey={draftKey}
           {tools}
