@@ -2,16 +2,22 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
-## 1.5.1
+## 1.5.2
 
 - **Typing can no longer approve something in Studio by accident.** When Codex asked for permission while you were writing, the next space or Enter could approve it. The request now leaves your cursor where it is.
 - **What Codex is waiting for stays in view.** Requests and questions that hold up its work open just above the writing box, however far back you are reading, and a button takes you back to the end of the chat.
-- **Your message shows in the chat as soon as you send it**, instead of after Codex has started.
+- **What you add while Codex is working shows in the chat at once**, as a new message already did.
 - **Stop says that it is stopping**, and tells you if Codex could not be stopped.
 - **Files and skills named in an unsent Studio message still work after a reload.** They turned into plain text that Codex was not given as files.
 - **The up and down arrows step through all the messages you sent in Studio**, not only the last one.
 - **Studio's model button names the model and effort it really uses** when it follows the teacher's.
 - **The "% context" figure is gone from Studio's writing box.** Codex makes room in a long chat by itself.
+
+## 1.5.1
+
+- **Waiting for a reply no longer looks as if Throughline has frozen.** While the teacher or Codex works, the sign has moving dots and counts the seconds, and moving lines hold the place where the reply will appear. After a while it also says that it is still working and that you can keep reading. For exercises, the sign says when the teacher has started writing.
+- **A message you send in Studio shows at once,** with "Working…" under it, instead of after Codex has started.
+- **A follow-up question scrolls into view when you send it,** so you see that it is being answered even under a long answer.
 
 ## 1.5.0
 

@@ -18,6 +18,7 @@
   import Composer from './Composer.svelte';
   import { contextMenu, menu, type MenuSpec } from '../lib/menu.svelte';
   import TurnControls from './TurnControls.svelte';
+  import WaitingReply from './WaitingReply.svelte';
 
   const PYTHON_ANSWER = 'python-answer';
   type PythonAnswer = { exercise: string; text: string };
@@ -352,8 +353,9 @@
 
   {#if working}
     <p class="working">
-      <TurnControls turn={runningTurn!} label={t("The teacher is responding")} onstop={() => stop(running!)} />
+      <TurnControls turn={runningTurn!} label={course.texts.get(runningTurn!.id) ? t("The teacher is writing the reply") : t("The teacher is responding")} onstop={() => stop(running!)} />
     </p>
+    <WaitingReply turn={runningTurn!} />
   {:else}
     {#if failedJob}
       <p class="problem error-message">{t("The last request did not finish:")} {diagnostic(failedJob.error ?? latestTurn?.error ?? t("The response was interrupted. Please try again."))}</p>

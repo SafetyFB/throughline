@@ -104,12 +104,40 @@ test('a message shows at once and only once, and a Stop that fails says so', asy
     await route.fulfill({ status: 500, json: { error: { code: 'studio_failed', message: 'no answer' } } });
   });
   await panel.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(panel.locator('.working')).toHaveText('Stopping…');
+  await expect(panel.locator('.working')).toContainText('Stopping…');
   answer();
   await expect(page.getByText('Codex could not be stopped: no answer')).toBeVisible();
   await page.unroute('**/interrupt*');
   await panel.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(panel.locator('.ended')).toHaveText('Stopped');
+  expect(errors).toEqual([]);
+});
+
+test('what the learner adds while Codex works shows at once, and once when Codex has it', async ({ page, course }) => {
+  const emit = await events(page);
+  const { errors } = await course('studio_browser_fixture');
+  const { panel } = await openStudio(page);
+  const response = page.waitForResponse((r) => r.url().includes('/api/studio/messages'));
+  await say(page, 'wait for me');
+  const { thread, turn } = await (await response).json();
+  const said = panel.locator('.user .said');
+  await expect(panel.locator('.working')).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/api/studio/messages*', async (route) => {
+    await held;
+    await route.fulfill({ json: { thread, turn, steered: true } });
+  });
+  await say(page, 'also this');
+  await expect(said).toHaveText(['wait for me', 'also this']);
+  release();
+  await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  // The host has it, and Codex reads it once its step is done; a second one can follow meanwhile.
+  await say(page, 'and that');
+  await expect(said).toHaveText(['wait for me', 'also this', 'and that']);
+  for (const [id, text] of [['e1', 'also this'], ['e2', 'and that']])
+    await emit('item/completed', { threadId: thread, turnId: turn, item: { type: 'userMessage', id, content: [{ type: 'text', text }] } });
+  await expect(said).toHaveText(['wait for me', 'also this', 'and that']);
   expect(errors).toEqual([]);
 });
 

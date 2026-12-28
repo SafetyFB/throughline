@@ -134,9 +134,6 @@ export type StudioMessage = {
   chips?: ChipRange[];
 };
 
-/** A message on its way to the host, shown in its chat until Codex's own copy of it arrives. */
-export type Sending = { thread: string | null; item: StudioItem };
-
 /** What the learner's message will look like once Codex has it (the host's `messageInput`). */
 function said(message: StudioMessage, context: string | undefined, id: string): StudioItem {
   const points = [...message.text];
@@ -149,8 +146,8 @@ function said(message: StudioMessage, context: string | undefined, id: string): 
   for (const path of message.images) content.push({ type: 'localImage', path });
   return { type: 'userMessage', id, content };
 }
-/** The host took the message, and Codex has not yet sent its own copy. */
-const taken = (item: StudioItem) => item.type === 'userMessage' && item.id.startsWith('taken-');
+/** A message Codex was told of while it works, until its own copy comes: it reads one when it finishes a step. */
+const added = (item: StudioItem) => item.type === 'userMessage' && item.id.startsWith('outgoing-');
 
 /** The skill course work runs on. Studio attaches it to each new chat itself, so its messages need not name it. */
 const SKILL = 'throughline';
@@ -223,8 +220,6 @@ class StudioStore {
   focusAnswered = 0;
   /** Messages sent in this tab, newest last, which the arrows bring back into the box. */
   sent = $state<SentText[]>([]);
-  /** The message on its way, if any. */
-  sending = $state.raw<Sending | null>(null);
   #sends = 0;
   /** The chat Codex has been told to stop working in, until it has or could not be. */
   stopping = $state<string | null>(null);
@@ -263,6 +258,7 @@ class StudioStore {
     if (scope === 'course') this.#courseKey = key;
     this.#loaded = null;
     this.#chosen = false;
+    this.outgoing = null;
     this.#reading++;
     this.threads = [];
     this.threadId = null;
@@ -273,7 +269,6 @@ class StudioStore {
       this.working = [];
       this.waiting = [];
     }
-    this.sending = null;
     this.origin = null;
     this.skills = [];
     this.coursesBefore = null;
@@ -391,7 +386,7 @@ class StudioStore {
    * ways to begin (ADR 0027). While Codex is still starting, that is so when the host knows of no chat to open.
    */
   get starting() {
-    if (this.available === false || this.threadId || this.turns.length || this.pending.length || this.sending) return false;
+    if (this.available === false || this.outgoing || this.threadId || this.turns.length || this.pending.length) return false;
     return this.available === true || this.known === 0;
   }
 
@@ -509,7 +504,10 @@ class StudioStore {
 
   async open(id: string) {
     this.#chosen = true;
-    if (id !== this.threadId) this.coursesBefore = null;
+    if (id !== this.threadId) {
+      this.coursesBefore = null;
+      this.outgoing = null;
+    }
     this.threadId = id;
     this.#clearError();
     await this.read(id);
@@ -540,6 +538,7 @@ class StudioStore {
 
   newThread() {
     this.#chosen = true;
+    this.outgoing = null;
     this.coursesBefore = null;
     this.#reading++;
     this.threadId = null;
@@ -549,23 +548,49 @@ class StudioStore {
     this.#clearError();
   }
 
+  /** A message on its way to Codex, the turns there were before it, and the running turn it is added to, if any. */
+  outgoing = $state.raw<{ item: StudioItem; at: number; before: string[]; into: string | null } | null>(null);
+
+  /** The turns with a message still being sent, which shows at once: Codex can take seconds to begin its turn. */
+  get shownTurns(): StudioTurn[] {
+    const out = this.outgoing;
+    if (!out) return this.turns;
+    const into = this.turns.find((turn) => turn.id === out.into && turn.status === 'inProgress');
+    if (into) return this.turns.map((turn) => (turn === into ? { ...turn, items: [...turn.items, out.item] } : turn));
+    const begun = this.turns.find((turn) => !out.before.includes(turn.id));
+    if (begun && (begun.status !== 'inProgress' || begun.items.some((i) => i.type === 'userMessage'))) return this.turns;
+    if (!begun) return [...this.turns, { id: 'outgoing', status: 'inProgress', items: [out.item], error: null, startedAt: out.at }];
+    return this.turns.map((turn) => (turn === begun ? { ...turn, items: [out.item, ...turn.items], startedAt: turn.startedAt ?? out.at } : turn));
+  }
+
   /** Sends a message: a new turn, or while Codex works, more for the running turn (Codex calls it steering). */
   async send({ chips = [], ...message }: StudioMessage) {
     this.#chosen = true;
-    const thread = this.threadId;
-    const origin = this.origin;
-    // Shown at once: a new chat takes seconds to start.
-    const number = ++this.#sends;
-    const sending: Sending = { thread, item: said(message, origin?.text, `sending-${number}`) };
-    this.sending = sending;
+    const out = {
+      item: said(message, this.origin?.text, `outgoing-${++this.#sends}`),
+      at: Date.now() / 1000,
+      before: this.turns.map((turn) => turn.id),
+      into: this.activeTurn,
+    };
+    this.outgoing = out;
     try {
-      return await this.#send(message, chips, thread, origin, sending, number);
-    } finally {
-      if (this.sending === sending) this.sending = null;
+      const result = await this.#send(message, chips);
+      if (result.steered) {
+        // It waits in the turn until Codex's copy comes, unless that came first (which cleared `outgoing`).
+        const turn = this.turns.find((x) => x.id === result.turn);
+        if (this.outgoing === out && turn?.status === 'inProgress') turn.items.push(out.item);
+        if (this.outgoing === out) this.outgoing = null;
+      }
+      return result;
+    } catch (e) {
+      if (this.outgoing === out) this.outgoing = null;
+      throw e;
     }
   }
 
-  async #send(message: StudioMessage, chips: ChipRange[], thread: string | null, origin: StudioOrigin | null, sending: Sending, number: number) {
+  async #send(message: StudioMessage, chips: ChipRange[]) {
+    const thread = this.threadId;
+    const origin = this.origin;
     const url = this.url('/api/studio/messages');
     // A new chat starts with the skill, which then stays in the chat's context.
     let skills = message.skills;
@@ -597,10 +622,6 @@ class StudioStore {
     if (!this.turns.some((turn) => turn.id === result.turn)) {
       this.turns = [...this.turns, { id: result.turn, status: 'inProgress', items: [], error: null }];
     }
-    // The message stays in view as part of its turn, unless Codex's copy of it came first (which cleared `sending`).
-    const turn = this.turns.find((x) => x.id === result.turn);
-    if (this.sending === sending && turn?.status === 'inProgress' && (result.steered || !turn.items.some((i) => i.type === 'userMessage')))
-      turn.items = result.steered ? [...turn.items, { ...sending.item, id: `taken-${number}` }] : [{ ...sending.item, id: `taken-${number}` }, ...turn.items];
     return result;
   }
 
@@ -670,6 +691,7 @@ class StudioStore {
       // Closed because nobody used it for a while: nothing was running, and the next message starts it again unseen.
       if ((params as { idle?: boolean }).idle) return;
       this.activeTurn = null;
+      this.outgoing = null;
       this.pending = [];
       this.working = [];
       this.waiting = [];
@@ -738,10 +760,10 @@ class StudioStore {
         const turn = this.#turn(params.turnId);
         const index = turn.items.findIndex((i) => i.id === params.item.id);
         if (index < 0 && params.item.type === 'userMessage') {
-          // Codex's copy of a message takes the place of the one shown while it was on its way.
-          const shown = turn.items.findIndex(taken);
+          // Codex's copy of a message added to its turn takes the place of the one shown until then.
+          const shown = turn.items.findIndex(added);
           if (shown >= 0) turn.items.splice(shown, 1);
-          else if (this.sending?.thread === thread) this.sending = null;
+          else if (this.outgoing?.into === turn.id) this.outgoing = null;
         }
         if (index >= 0) {
           // A started message has no text yet; the deltas since then are kept until the completed item replaces them.

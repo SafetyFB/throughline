@@ -10,6 +10,7 @@
   import SuggestedMemory from './SuggestedMemory.svelte';
   import Composer from './Composer.svelte';
   import TurnControls from './TurnControls.svelte';
+  import WaitingReply from './WaitingReply.svelte';
 
   let { conceptId, isCurrent = conceptId === course.currentId }: { conceptId: string; isCurrent?: boolean } = $props();
 
@@ -112,6 +113,7 @@
 
     {#if generating}
       <p class="status"><TurnControls turn={generating} label={writingVariant ? t("Writing another exercise") : t("Preparing exercises")} /></p>
+      <WaitingReply turn={generating} />
     {:else if !tasks.length && isCurrent && host.offer.learn}
       {#if failed}
         <p class="problem error-message">{t("The exercises could not be prepared:")} {diagnostic(failed.error ?? "")}</p>
@@ -219,5 +221,6 @@
 
   .status {
     animation: enter-fade var(--settle) var(--ease-out);
+    margin-bottom: 0.7rem;
   }
 </style>

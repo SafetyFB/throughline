@@ -135,6 +135,7 @@
     const id = newId();
     const withPassages = quoted.length ? { passages: quoted.map(asPassage) } : {};
     const withImages = attached.length ? { images: attached } : {};
+    learning.focusReply = target ? id : null;
     const result = await (target
       ? learning.reply(target.id, { id, question: text, ...withPassages, ...withImages })
       : learning.ask({

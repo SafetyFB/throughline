@@ -343,12 +343,13 @@
     };
   });
   // A message the learner sends, or another chat opened, brings the end back into view.
-  let shownThread: string | null | undefined;
+  let seen: { thread: string | null; out: unknown } | undefined;
   $effect(() => {
-    const [thread, sending] = [studio.threadId, studio.sending];
-    // A message that has gone out is no reason to move a learner who has scrolled up since.
-    if (thread === shownThread && !sending) return;
-    shownThread = thread;
+    const now = { thread: studio.threadId, out: studio.outgoing };
+    const was = seen;
+    seen = now;
+    // A message that has gone out, and the chat it began, are no reason to move a learner who has scrolled up since.
+    if (was && (now.out ? now.out === was.out : now.thread === was.thread)) return;
     following = true;
     requestAnimationFrame(toEnd);
   });
@@ -392,10 +393,10 @@
       </div>
     {:else if studio.available === null && studio.loading && !studio.starting}
       <p class="panel-empty opening-line" aria-busy="true" role="status">{t("Starting Codex…")}</p>
-    {:else if !studio.turns.length && !host.offer.learn}
+    {:else if !studio.shownTurns.length && !host.offer.learn}
       <!-- A reader sees the learner's chats; none means none. -->
       {#if !studio.threadId && !studio.loading}<p class="panel-empty">{t("No Studio chats in this course yet.")}</p>{/if}
-    {:else if !studio.turns.length && !studio.sending}
+    {:else if !studio.shownTurns.length}
       <div class="welcome">
         {#if library}
           <h3 class="welcome-title">{t("What would you like to learn?")}</h3>
@@ -407,13 +408,9 @@
         {/if}
       </div>
     {:else}
-      {#each studio.turns as turn, i (turn.id)}
-        <StudioTurn {turn} last={i === studio.turns.length - 1} />
+      {#each studio.shownTurns as turn, i (turn.id)}
+        <StudioTurn {turn} last={i === studio.shownTurns.length - 1} />
       {/each}
-      {#if studio.sending && studio.sending.thread === studio.threadId}
-        <!-- Codex starts on it, or while it works, takes it into the turn above. -->
-        <StudioTurn turn={{ id: 'sending', status: studio.running ? 'completed' : 'inProgress', items: [studio.sending.item], error: null }} last={!studio.running} />
-      {/if}
     {/if}
     {#if studio.available && !host.studio.hosted}<StudioSandbox />{/if}
     {#if studio.error && studio.available}<p class="error error-message" role="alert">{studio.error}</p>{/if}

@@ -15,6 +15,7 @@
   import { scrollStage, stageHeight, stageOffset, stageScroll } from '../lib/stage';
   import { scrollBehavior } from '../lib/motion';
   import TurnControls from './TurnControls.svelte';
+  import WaitingReply from './WaitingReply.svelte';
   import CheckQuestion from './CheckQuestion.svelte';
   import SuggestedChange from './SuggestedChange.svelte';
   import SuggestedMemory from './SuggestedMemory.svelte';
@@ -245,6 +246,7 @@
     ></div>
   {:else if turn.status === 'running'}
     <p class="waiting">{t("The teacher is reading the goal and sources. Text appears here as it is written.")}</p>
+    <WaitingReply {turn} />
   {:else if text === undefined}
     <p class="waiting opening-line" aria-busy="true" style:min-height={reserved}></p>
   {/if}
@@ -458,6 +460,10 @@
     color: var(--pencil);
     font-size: var(--reading);
     line-height: 1.72;
+  }
+
+  .waiting + :global(.waiting-reply) {
+    margin-top: 0.7rem;
   }
 
   /* The first words fade in where the waiting line was rather than replacing it at once. */
