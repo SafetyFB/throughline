@@ -2,6 +2,10 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.4.3
+
+- **A course's cover has the same colour in Studio as in your library.** Studio could show it in another colour, one that didn't match the mark beside the course's name either.
+
 ## 1.4.2
 
 - **A long line of code no longer stretches the page.** Wide code blocks and tables scroll sideways in place; before, the whole lesson could run past the edge of its sheet.

@@ -17,11 +17,13 @@
   // profile), and how many source locations still need checking (the coverage ledger is a body, so that count is not
   // here: the away view's "Check n source locations" link waits for a field that carries it). The cover's pattern is
   // seeded with the course key where today used the folder name, and Codex requests name the course by its title, since
-  // the copy has no folder name (today's library `name`).
+  // the copy has no folder name (today's library `name`). The colour is the library's to give (ADR 0027), so it comes
+  // from the library's entry for this course; without one, the title picks it.
   const course = $derived({
     name: live.key ?? '',
     title: app.title,
     cover: app.setting<{ name: string; pattern: string }>('cover') ?? null,
+    ink: app.library?.courses.find((c) => c.key === live.key)?.ink,
     goal: app.setting<{ goal?: string }>('profile')?.goal ?? null,
     needs_review: 0,
   });
