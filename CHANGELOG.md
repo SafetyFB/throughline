@@ -7,6 +7,7 @@ What changed for learners in each release of Throughline, newest first. Each rel
 - **Waiting for a reply no longer looks as if Throughline has frozen.** While the teacher or Codex works, the sign has moving dots and counts the seconds, and moving lines hold the place where the reply will appear. After a while it also says that it is still working and that you can keep reading. For exercises, the sign says when the teacher has started writing.
 - **A message you send in Studio shows at once,** with "Working…" under it, instead of after Codex has started.
 - **A follow-up question scrolls into view when you send it,** so you see that it is being answered even under a long answer.
+
 ## 1.4.7
 
 - **Source links preview their page everywhere.** Pointing at a link under a section's Sources, or at an exercise's "View source", now shows the page it opens, as citations in a lesson already did.
