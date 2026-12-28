@@ -63,8 +63,32 @@ export async function probeModel(settings: TeacherSettings | null, models: () =>
   return offered.find((m) => m.includes('luna')) ?? ((current as { model?: string }).model || null);
 }
 
-/** Sends one tiny turn and waits for a reply; the result names the model used and the seconds it took. */
-export async function codexAnswers(model: string | null, runner?: { run: CodexRunner['run'] }): Promise<Check> {
+/** Deletes a temporary folder, trying again for up to `patience` ms, and leaves it behind if it still cannot. Windows
+ * refuses (EBUSY) while a process runs in the folder, and the MCP servers Codex starts there can outlive it by a moment.
+ * The loop is ours because Bun 1.4.5's `maxRetries` gives up on EBUSY at once. */
+export async function removeFolder(
+  folder: string,
+  patience = 2000,
+  remove: (folder: string) => void = (path) => rmSync(path, { recursive: true, force: true }),
+): Promise<void> {
+  const deadline = performance.now() + patience;
+  while (true) {
+    try {
+      return remove(folder);
+    } catch {
+      if (performance.now() >= deadline) return;
+      await Bun.sleep(50);
+    }
+  }
+}
+
+/** Sends one tiny turn and waits for a reply; the result names the model used and the seconds it took. Whether the
+ * probe's folder could be deleted afterwards says nothing about Codex, so it never changes the result. */
+export async function codexAnswers(
+  model: string | null,
+  runner?: { run: CodexRunner['run'] },
+  remove: (folder: string) => Promise<void> = removeFolder,
+): Promise<Check> {
   const started = performance.now();
   const cwd = mkdtempSync(join(tmpdir(), 'throughline-probe-'));
   let error = '';
@@ -75,10 +99,9 @@ export async function codexAnswers(model: string | null, runner?: { run: CodexRu
     if (!replied) error = 'Codex finished without a reply';
   } catch (e) {
     error = (e as Error).message || String(e);
-  } finally {
-    rmSync(cwd, { recursive: true, force: true });
   }
   const seconds = Math.round((performance.now() - started) / 100) / 10;
+  await remove(cwd).catch(() => {});
   error = error.split(/\s+/).filter(Boolean).join(' ');
   if (error.length > 300) error = error.slice(0, 297) + '...';
   return result('answers', !error, error, { model: model ?? 'Codex default', seconds });
