@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { test, expect } from './fixture';
 
 test("a citation's card shows a PDF page as the page itself, read or not, in its place before it loads, and quotes a source without a picture", async ({ page, course }) => {
@@ -85,5 +86,29 @@ test("the pointer can move onto a citation's card, and a click there opens the p
   await expect(page.locator('.pdf-page.cited canvas')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Page number' })).toHaveValue('2');
   await expect(card).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the links under a section's Sources and on an exercise show the same card as a citation", async ({ page, course }) => {
+  const { errors } = await course('demo_course_fixture');
+  const card = page.getByRole('tooltip');
+  const peek = async (link: Locator, title: string, where: string) => {
+    await link.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await link.hover();
+      await expect(card.locator('.hc-title')).toHaveText(title, { timeout: 1000 });
+    }).toPass();
+    await expect(card.locator('.where')).toHaveText(where);
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+  };
+
+  await peek(page.locator('#practice article').first().getByRole('button', { name: 'View source' }), 'lecture-2.pdf', 'p. 3');
+
+  const sources = page.locator('.overview .sources').first();
+  if (!(await sources.isVisible())) await page.locator('details.overview > summary').click();
+  await peek(sources.getByRole('button', { name: /^lecture-2\.pdf/ }), 'lecture-2.pdf', 'p. 2');
+  await peek(sources.getByRole('button', { name: /^notes\.md/ }), 'notes.md', 'line 2');
   expect(errors).toEqual([]);
 });
