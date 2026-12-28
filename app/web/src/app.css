@@ -800,7 +800,8 @@ summary:focus-visible {
   padding-inline: 0;
 }
 
-/* The one sign that the teacher or Codex is writing, accent wherever it shows, in a chip or beside a sentence. */
+/* The small sign that the teacher or Codex is at work somewhere, accent wherever it shows; a reply the learner is
+   waiting for has LiveDots instead. */
 .live-dot {
   flex: none;
   width: 0.45rem;
@@ -1599,11 +1600,13 @@ textarea {
   animation: enter-fade var(--settle) var(--ease-out);
 }
 
-/* Two ways to say something is under way, each for one kind of wait:
+/* Three ways to say something is under way, each for one kind of wait:
    - `.opening-line`, a pulsing line on the edge of what is coming: the page is loading content to show here (a
      course list, a source, a section's overview); it waits a moment before showing, so a quick load shows nothing;
    - `.live-dot`, beside words that say what is happening: work that takes a while somewhere else (Codex working, a
-     chapter being built, a lesson being written), shown at once and for as long as it runs.
+     chapter being built), shown at once and for as long as it runs;
+   - LiveDots, with the time it has taken: the learner is waiting for this reply here. Until its text shows, moving
+     lines hold its place (WaitingReply), so the page never looks frozen.
    A quick save says so in plain words ("Saving…", "Saved"), with neither. */
 /* An indeterminate line on the edge of content that is being loaded. */
 .opening-line::before {

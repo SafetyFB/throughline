@@ -2,6 +2,12 @@
 
 What changed for learners in each release of Throughline, newest first. Each release is tagged `v<version>` on GitHub, and the `stable` branch points at the latest one. Every pull request that bumps the version adds its entry here (AGENTS.md, Versions); CI publishes the entry as the release's notes.
 
+## 1.5.1
+
+- **Waiting for a reply no longer looks as if Throughline has frozen.** While the teacher or Codex works, the sign has moving dots and counts the seconds, and moving lines hold the place where the reply will appear. After a while it also says that it is still working and that you can keep reading. For exercises, the sign says when the teacher has started writing.
+- **A message you send in Studio shows at once,** with "Working…" under it, instead of after Codex has started.
+- **A follow-up question scrolls into view when you send it,** so you see that it is being answered even under a long answer.
+
 ## 1.5.0
 
 - **You can quote several passages in one question**, to ask how they fit together: two formulas, or the lesson and the page of your notes it comes from. While you are writing a question, select another passage and choose **Add to your question**. The passages are numbered, so you can write "how does 1 lead to 2?", and the teacher is told where each one is from. From three on, each takes one line: point at it to read it whole.

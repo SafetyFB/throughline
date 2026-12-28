@@ -51,9 +51,10 @@ serve({
   folders: [root],
   settings: join(root, 'settings.json'),
   models: fakeModel(async (prompt, turn) => {
-    // A request saying "wait for Stop" waits until the learner stops it; an ask gets a valid answer; any other practice
+    // A request saying "wait for Stop" waits until the learner stops it, having begun to write if it says "begin, then"; an ask gets a valid answer; any other practice
     // request gets prose, which fails format validation.
     if (prompt.includes('wait for Stop')) {
+      if (prompt.includes('begin, then')) turn.emit({ kind: 'delta', text: '{"feedback":"It' });
       await turn.cancel.wait(20);
       return;
     }

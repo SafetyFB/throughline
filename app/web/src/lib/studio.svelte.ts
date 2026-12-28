@@ -241,6 +241,7 @@ class StudioStore {
     if (scope === 'course') this.#courseKey = key;
     this.#loaded = null;
     this.#chosen = false;
+    this.outgoing = null;
     this.#reading++;
     this.threads = [];
     this.threadId = null;
@@ -369,7 +370,7 @@ class StudioStore {
    * ways to begin (ADR 0027). While Codex is still starting, that is so when the host knows of no chat to open.
    */
   get starting() {
-    if (this.available === false || this.threadId || this.turns.length || this.pending.length) return false;
+    if (this.available === false || this.outgoing || this.threadId || this.turns.length || this.pending.length) return false;
     return this.available === true || this.known === 0;
   }
 
@@ -487,7 +488,10 @@ class StudioStore {
 
   async open(id: string) {
     this.#chosen = true;
-    if (id !== this.threadId) this.coursesBefore = null;
+    if (id !== this.threadId) {
+      this.coursesBefore = null;
+      this.outgoing = null;
+    }
     this.threadId = id;
     this.#clearError();
     await this.read(id);
@@ -518,6 +522,7 @@ class StudioStore {
 
   newThread() {
     this.#chosen = true;
+    this.outgoing = null;
     this.coursesBefore = null;
     this.#reading++;
     this.threadId = null;
@@ -528,9 +533,34 @@ class StudioStore {
     this.#clearError();
   }
 
+  /** A message on its way to Codex, and the turns there were before it. */
+  outgoing = $state<{ text: string; images: string[]; at: number; before: string[] } | null>(null);
+
+  /** The turns with a message still being sent, which shows at once: Codex can take seconds to begin its turn. */
+  get shownTurns(): StudioTurn[] {
+    const out = this.outgoing;
+    if (!out) return this.turns;
+    const begun = this.turns.find((turn) => !out.before.includes(turn.id));
+    if (begun && (begun.status !== 'inProgress' || begun.items.some((i) => i.type === 'userMessage'))) return this.turns;
+    const content = [...(out.text.trim() ? [{ type: 'text', text: out.text }] : []), ...out.images.map((path) => ({ type: 'localImage', path }))];
+    const said = { type: 'userMessage', id: 'outgoing', content } as StudioItem;
+    if (!begun) return [...this.turns, { id: 'outgoing', status: 'inProgress', items: [said], error: null, startedAt: out.at }];
+    return this.turns.map((turn) => (turn === begun ? { ...turn, items: [said, ...turn.items], startedAt: turn.startedAt ?? out.at } : turn));
+  }
+
   /** Sends a message: a new turn, or while Codex works, more for the running turn (Codex calls it steering). */
   async send(message: StudioMessage) {
     this.#chosen = true;
+    this.outgoing = this.running ? null : { text: message.text, images: message.images ?? [], at: Date.now() / 1000, before: this.turns.map((turn) => turn.id) };
+    try {
+      return await this.#send(message);
+    } catch (e) {
+      this.outgoing = null;
+      throw e;
+    }
+  }
+
+  async #send(message: StudioMessage) {
     const thread = this.threadId;
     const origin = this.origin;
     const url = this.url('/api/studio/messages');
@@ -625,6 +655,7 @@ class StudioStore {
       // Closed because nobody used it for a while: nothing was running, and the next message starts it again unseen.
       if ((params as { idle?: boolean }).idle) return;
       this.activeTurn = null;
+      this.outgoing = null;
       this.pending = [];
       this.working = [];
       this.waiting = [];
