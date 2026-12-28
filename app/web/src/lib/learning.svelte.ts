@@ -18,6 +18,8 @@ import { drafts } from './drafts.svelte';
 import { scrollStage, stageHeight, stageOffset, stageScroll } from './stage';
 import { flash, locate, occurrences } from './highlight';
 import type { Ref } from './reader.svelte';
+import { panelCoversLesson } from './media';
+import { passagesOf, sameQuote, type AskedPassage, type Quote } from './quotes';
 
 const rows = <T>(table: string) => [...live.rows(table).values()] as unknown as T[];
 export const newId = () => crypto.randomUUID();
@@ -29,11 +31,13 @@ export type PracticeAction = 'hint' | 'steps' | 'solution' | 'assess' | 'ask';
 export type EvidenceKind = 'independent' | 'retest_passed' | 'hinted' | 'needs_work';
 export type SkipReason = 'too_easy' | 'too_tedious' | 'not_relevant';
 export type Decision = { depth: 'short' | 'long'; category: string; rationale: string; suggest_supplement: boolean; supplement_goal?: string; target_concept_id?: string | null };
-export type QuestionReply = { id: string; question: string; selection: string; turn_id: string; created_at?: number; images?: string[] };
+export type QuestionReply = { id: string; question: string; selection: string; passages?: AskedPassage[] | null; turn_id: string; created_at?: number; images?: string[] };
 export type Question = {
   id: string;
   question: string;
+  /** The first passage quoted; `passages` lists them all when there is more to say than that. */
   selection: string;
+  passages?: AskedPassage[] | null;
   images?: string[];
   anchor: { scroll_y?: number; concept_id?: string | null };
   restore_point: { concept_id?: string };
@@ -224,7 +228,6 @@ export type DeferredExplanation = { id: string; interaction_id: string | null; t
 export type TurnAttempt = { attempt: number | null; status: string | null; text: string };
 export type SectionSource = Ref & { verification?: string };
 export type SetAsideSource = Ref & { disposition: 'deferred' | 'needs_review'; reason?: string };
-export type Quote = { text: string; source?: string; turnId?: string | null; taskId?: string | null; questionId?: string | null; conceptId?: string | null; scrollY?: number };
 
 /** An exercise is solved when every part is correct (live row version of format.solved). */
 export const exerciseSolved = (e: ExerciseRow) => (e.part_statuses?.length ? e.part_statuses.every((s) => s === 'correct') : e.outcome === 'right');
@@ -252,7 +255,8 @@ class Learning {
   deferredQuestions = new SvelteMap<string, string>();
 
   // ---- the side panel's Questions and Notes (today's store) ----
-  quote = $state<Quote | null>(null);
+  /** The passages waiting in each question box: a thread's follow-up box by its question's id, the new question's as ''. */
+  #quotes = $state<Record<string, Quote[]>>({});
   openQuestion = $state<string | null>(null);
   focusThread = $state<string | null>(null);
   /** A follow-up just sent, brought into view once its row is here. */
@@ -295,6 +299,7 @@ class Learning {
       this.deferredQuestions.clear();
       this.courseExercises.clear();
       this.openQuestion = null;
+      this.#quotes = {};
       this.focusThread = null;
       this.reviewOpen = false;
       this.drillOpen = null;
@@ -457,9 +462,43 @@ class Learning {
     return this.#act(`/questions/${encodeURIComponent(questionId)}/return`, {});
   }
 
-  /** Ask about this passage: Questions opens with the quote. */
+  /** The passages quoted in a question box; null is the new question's. */
+  quotes(thread: string | null): Quote[] {
+    return this.#quotes[thread ?? ''] ?? [];
+  }
+  setQuotes(thread: string | null, quotes: Quote[]) {
+    this.#quotes[thread ?? ''] = quotes;
+  }
+
+  /** The question whose follow-up box is open; one from a shared course takes no follow-ups (ADR 0020). */
+  get followingUp(): string | null {
+    const open = this.question(this.openQuestion);
+    return open && !open.from_sender ? open.id : null;
+  }
+
+  /** Whether a question box has something in it already. */
+  #started(thread: string | null) {
+    const key = thread ? `followup:${thread}` : 'question';
+    return this.quotes(thread).length > 0 || !!drafts.get(key).trim() || drafts.images(key).length > 0;
+  }
+
+  /** The box a passage goes to: an answer's to its own thread; any other to the follow-up being written, else a new question. */
+  #boxFor(quote: { questionId?: string | null }): string | null {
+    if (quote.questionId) return quote.questionId;
+    const open = this.followingUp;
+    return open && this.#started(open) ? open : null;
+  }
+
+  /** Whether asking about a passage adds it to a question already being written. */
+  addsTo(quote: { questionId?: string | null }) {
+    return this.#started(this.#boxFor(quote));
+  }
+
+  /** Ask about this passage: Questions opens with it quoted, beside any passage quoted there before. */
   askAbout(quote: Quote) {
-    this.quote = quote;
+    const box = this.#boxFor(quote);
+    this.openQuestion = box;
+    if (!this.quotes(box).some((q) => sameQuote(q, quote))) this.setQuotes(box, [...this.quotes(box), quote]);
     reader.openPanel('questions');
   }
 
@@ -827,8 +866,12 @@ class Learning {
 
   /** Revisit a missed review question: a new side question quoting it, ready to send (ADR 0014). */
   revisit(task: Task) {
-    this.quote = { text: task.question, turnId: null, taskId: task.id, conceptId: task.concept_id, scrollY: stageScroll() };
-    if (!drafts.get('question').trim()) drafts.set('question', t("I missed this in review. Can you go over the idea again?"));
+    this.openQuestion = null;
+    if (!drafts.get('question').trim()) {
+      this.setQuotes(null, []);
+      drafts.set('question', t("I missed this in review. Can you go over the idea again?"));
+    }
+    this.askAbout({ text: task.question, turnId: null, taskId: task.id, conceptId: task.concept_id, scrollY: stageScroll() });
     reader.openPanel('questions');
     requestAnimationFrame(() => document.getElementById('question-input')?.focus());
   }
@@ -1058,11 +1101,35 @@ class Learning {
     return this.#act('/preparation/retry', {});
   }
 
+  /** Where a quoted passage is from, when that is not the lesson of the section `here`. */
+  passageFrom(passage: AskedPassage, here?: string | null): { from?: string; at?: string } {
+    if (!passage.source?.label && passage.task_id) return { from: t("From an exercise"), at: t("Exercise") };
+    const section = course.turn(passage.turn_id)?.section_id;
+    const at = passage.source?.label ?? (section && section !== here ? (course.section(section)?.title ?? section) : undefined);
+    return at ? { from: t("From {source}", { source: at }), at } : {};
+  }
+
+  /** Goes to where a question's passage was selected, or undefined when there is no such place to go to. */
+  goToPassage(question: Question, passage: AskedPassage): (() => void) | undefined {
+    const { source, turn_id, task_id } = passage;
+    if (source) return () => void reader.openSource({ source_id: source.source_id, revision: source.revision, unit_id: source.unit_id });
+    if (!(turn_id && course.turn(turn_id)) && !(task_id && (this.exercise(task_id) || this.tasks.has(task_id)))) return undefined;
+    return () => {
+      if (panelCoversLesson()) reader.panelOpen = false;
+      void this.returnTo(question, passage);
+    };
+  }
+
   /**
    * Brings the reading column back to the passage a question was about, on the page that shows it (its section, a
-   * chapter page or the review page), and marks it; without one, back to where the learner was reading.
+   * chapter page or the review page), and marks it; without one, back to where the learner was reading. The question's
+   * first passage unless another is given.
    */
-  returnTo(question: Question) {
+  returnTo(question: Question, passage?: AskedPassage) {
+    if (passage) {
+      const first = passagesOf(question)[0]?.text === passage.text;
+      question = { ...question, selection: passage.text, selected_turn_id: passage.turn_id ?? null, selected_task_id: passage.task_id ?? null, anchor: first ? question.anchor : {} };
+    }
     const taskRow = question.selected_task_id ? this.exercise(question.selected_task_id) : undefined;
     const taskBody = question.selected_task_id ? this.tasks.get(question.selected_task_id) : undefined;
     if ((taskRow || taskBody) && question.selection) {

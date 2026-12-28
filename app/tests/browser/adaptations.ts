@@ -464,6 +464,24 @@ export const REWRITES: SpecRewrite[] = [
     replace: "  await page.keyboard.press('Control+k');",
   },
   {
+    spec: 'recovery.spec.ts',
+    reason: 'A question can quote several passages, so each names its own lesson.',
+    find: "expect(body.selected_turn_id).toBe('a');",
+    replace: "expect(body.passages.map((p: { turn_id?: string }) => p.turn_id)).toEqual(['a']);",
+  },
+  {
+    spec: 'review.spec.ts',
+    reason: 'A question can quote several passages, so each names its own exercise.',
+    find: 'expect((await sent).postDataJSON().selected_task_id).toBeTruthy();',
+    replace: 'expect((await sent).postDataJSON().passages[0].task_id).toBeTruthy();',
+  },
+  {
+    spec: 'questions.spec.ts',
+    reason: 'A question can quote several passages, so each names its own exercise.',
+    find: "expect(body.selected_task_id).toBe('questions:0');",
+    replace: "expect(body.passages.map((p: { task_id?: string }) => p.task_id)).toEqual(['questions:0']);",
+  },
+  {
     spec: 'questions.spec.ts',
     reason: 'The side panel shows no title; click the open answer to leave the box.',
     find: "  await page.locator('#branch-panel h2').click();",
@@ -474,6 +492,12 @@ export const REWRITES: SpecRewrite[] = [
     reason: 'Start shows a first step written ahead, complete at once (ADR 0009), so the lesson can end before its text has loaded; wait for the text.',
     find: "  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",
     replace: "  await expect(page.locator('.lesson-body [data-tex]').first()).toBeAttached();\n  await page.evaluate(() => {\n    const body = document.querySelector('.lesson-body')!;\n    const start =",
+  },
+  {
+    spec: 'reader.spec.ts',
+    reason: 'The lesson can still be loading at the first scroll, too short to reach 400; scroll again until it holds.',
+    find: "  await stage.evaluate((node) => node.scrollTo({ top: 400, behavior: 'instant' }));\n  await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBe(400);",
+    replace: "  await expect.poll(() => stage.evaluate((node) => (node.scrollTo({ top: 400, behavior: 'instant' }), node.scrollTop))).toBe(400);",
   },
 ];
 

@@ -4,6 +4,7 @@
   import { locale, t, diagnostic } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { typesetTurn, course as app, type Turn } from '../lib/course.svelte';
+  import { passagesOf } from '../lib/quotes';
   import { learning } from '../lib/learning.svelte';
   import { seen } from '../lib/seen.svelte';
   import { whenNear } from '../lib/inview';
@@ -91,7 +92,10 @@
   }
 
   const asked = $derived(
-    learning.questions.filter((q) => q.selection && (q.selected_turn_id ?? q.main_turn_id) === turn.id),
+    learning.questions.flatMap((q) => [
+      ...passagesOf(q).filter((p) => (p.turn_id ?? (p.task_id || p.source || q.passages?.length ? null : q.main_turn_id)) === turn.id),
+      ...(q.replies ?? []).flatMap((r) => passagesOf(r).filter((p) => p.turn_id === turn.id)),
+    ].map((p) => ({ text: p.text, id: q.id }))),
   );
   const mine = $derived(learning.annotations.filter((a) => a.turn_id === turn.id && a.passage));
 
@@ -125,7 +129,7 @@
       if (!row) found.push((row = { top, questions: [], notes: [] }));
       add(row);
     };
-    mark('asked', turn.id, body, asked.map((q) => ({ text: q.selection, id: q.id }))).forEach((range, i) => place(range, (row) => row.questions.push(asked[i].id)));
+    mark('asked', turn.id, body, asked).forEach((range, i) => place(range, (row) => row.questions.includes(asked[i].id) || row.questions.push(asked[i].id)));
     mark('mine', turn.id, body, mine.map(annotationPassage)).forEach((range, i) => {
       if (mine[i].note) place(range, (row) => row.notes.push(mine[i].id));
     });

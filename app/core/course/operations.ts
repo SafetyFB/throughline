@@ -6,6 +6,7 @@
 import { join, pyDumps, type Doc } from '../db/record';
 import { readPlan } from '../convert/mappings';
 import { Records, OperationError } from './records';
+import { exerciseExcerpt, lectureExcerpt, quotedPassages } from './excerpts';
 import { pyShuffle } from './pyrandom';
 import { pyEqual } from './pystr';
 import { fromCheck, ideaKey, memoryEntries, memoryForPrompt, memoryNote } from './memory';
@@ -127,6 +128,7 @@ function due(r: Records): Doc[] {
 }
 
 function appQuestions(r: Records): Doc[] {
+  const short = (text: string) => ([...text].length <= 300 ? text : [...text].slice(0, 300).join('') + '…');
   const open: Doc[] = [];
   for (const branch of r.list<Doc>('web_branches')) {
     if (branch.from_sender) continue;
@@ -137,7 +139,8 @@ function appQuestions(r: Records): Doc[] {
         question: branch.question,
         status: branch.status,
         concept_id: isDoc(branch.restore_point) ? branch.restore_point.concept_id : undefined,
-        selection: [...selection].length <= 300 ? selection : [...selection].slice(0, 300).join('') + '…',
+        selection: short(selection),
+        ...(Array.isArray(branch.passages) ? { passages: (branch.passages as Doc[]).map((p) => ({ ...p, text: short(p.text as string) })) } : {}),
         replies: ((branch.replies as unknown[]) ?? []).length,
         created_at: branch.created_at,
       });
@@ -290,7 +293,16 @@ export function streamStart(r: Records, plan: Plan, request: Doc): { turn: Doc; 
       .map((tid) => r.turn(tid as string))
       .filter((prior): prior is Doc => !!prior && prior.status === 'completed')
       .map((prior) => ({ question: prior.prompt, answer: prior.final_text }));
-    for (const selected of [branch.selected_lecture, branch.selected_exercise]) {
+    // The lessons and exercises its other passages came from, as selected_lecture and selected_exercise are the first's.
+    const passages = quotedPassages(branch);
+    const others = (key: 'turn_id' | 'task_id', known: unknown[]) => [...new Set(passages.map((p) => p[key]))].filter((x): x is string => !!x && !known.includes(x));
+    const lectures = others('turn_id', [branch.selected_turn_id, branch.main_turn_id]).map((x) => r.turn(x)).filter((x): x is Doc => !!x).map(lectureExcerpt);
+    const tasks = r.all('practice_tasks');
+    const exercises = others('task_id', [branch.selected_task_id]).map((x) => tasks.get(x) as Doc | undefined).filter((x): x is Doc => !!x).map(exerciseExcerpt);
+    if (lectures.length) branch.quoted_lectures = lectures;
+    if (exercises.length) branch.quoted_exercises = exercises;
+    const quoted = { source_refs: passages.flatMap((p) => (p.source ? [{ source_id: p.source.source_id, revision: p.source.revision, unit_id: p.source.unit_id }] : [])) };
+    for (const selected of [branch.selected_lecture, branch.selected_exercise, ...lectures, ...exercises, quoted]) {
       if (!isDoc(selected)) continue;
       for (const ref of (selected.source_refs as Doc[] | undefined) ?? []) {
         if (sourceRefs.some((x) => pyEqual(x, ref))) continue;

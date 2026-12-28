@@ -11,6 +11,8 @@
   import { reader } from '../lib/reader.svelte';
   import { host } from '../lib/host.svelte';
   import { markdown } from '../lib/markdown';
+  import { passagesOf, type ShownQuote } from '../lib/quotes';
+  import Quotes from './Quotes.svelte';
   import { lessonStatus } from '../lib/format';
   import TurnControls from './TurnControls.svelte';
   import WaitingReply from './WaitingReply.svelte';
@@ -37,10 +39,21 @@
     for (const id of learning.questionTurnIds(question)) course.ensureText(id);
   });
 
+  // The passages the question or a follow-up quotes. Each goes to its place; a lone one says where it is from only when
+  // that is a source, since Back to the passage is there for the rest.
+  function quoted(item: Question | QuestionReply): ShownQuote[] {
+    const passages = passagesOf(item);
+    return passages.map((p) => ({
+      text: p.text,
+      ...(passages.length > 1 || p.source ? learning.passageFrom(p, question.restore_point.concept_id) : {}),
+      go: learning.goToPassage(question, p),
+    }));
+  }
+
   async function retryMissing(item: QuestionReply) {
     busy = true;
     await learning.reply(question.id, {
-      id: item.id, question: item.question, selection: item.selection,
+      id: item.id, question: item.question, ...(item.passages?.length ? { passages: item.passages } : { selection: item.selection }),
     });
     busy = false;
   }
@@ -148,7 +161,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="summary" onclick={(event) => (event.target as Element).closest('button') || (open = true)}>
       <div class="asked" class:card={open}>
-        {#if open && question.selection}<blockquote class="prose asked-passage" use:markdown={{ passage: false, language: locale.language, text: question.selection }}></blockquote>{/if}
+        {#if open}<Quotes quotes={quoted(question)} />{/if}
         <div class="prose title" role="heading" aria-level="4" aria-label={question.question} use:markdown={{ passage: false, language: locale.language, text: question.question }}></div>
         {#if open}<AttachedImages images={question.images ?? []} small />{/if}
       </div>
@@ -231,7 +244,7 @@
     {@const turn = course.turn(item.turn_id)}
     <section class="reply" use:arrive={item.id}>
       <div class="asked card">
-        {#if item.selection}<blockquote class="prose asked-passage" use:markdown={{ passage: false, language: locale.language, text: item.selection }}></blockquote>{/if}
+        <Quotes quotes={quoted(item)} />
         <div class="prose title" use:markdown={{ passage: false, language: locale.language, text: item.question }}></div>
         <AttachedImages images={item.images ?? []} small />
       </div>
