@@ -4,7 +4,7 @@
   import type { ShownQuote } from '../lib/quotes';
   import { ArrowUp, Check, Image, Paperclip, Sigma, X } from 'lucide';
   import type { Snippet } from 'svelte';
-  import { editor, type ChipRange } from '../lib/editor';
+  import { editor, type ChipRange, type SentText } from '../lib/editor';
   import type { CompletionSource } from '@codemirror/autocomplete';
   import type { EditorView } from '@codemirror/view';
   import { markdown, hasMath } from '../lib/markdown';
@@ -45,6 +45,7 @@
     rows = 2,
     compact = false,
     completions,
+    chips,
     onchips,
     onrecall,
     onview,
@@ -92,8 +93,9 @@
     compact?: boolean;
     /** Suggestions beside LaTeX, and the chips they leave in the text (see lib/editor). */
     completions?: CompletionSource[];
+    chips?: ChipRange[];
     onchips?: (chips: ChipRange[]) => void;
-    onrecall?: () => string | null;
+    onrecall?: (older: boolean, text: string) => SentText | null;
     onview?: (view: EditorView) => void;
     /** `library` while Studio works on the library page, where images wait in the library's intake. */
     imageScope?: string;
@@ -232,7 +234,7 @@
   {/if}
   <div
     class="field"
-    use:editor={{ value, id, label, placeholder, rows, describedBy: hintId, onchange: onvalue, onsend: send, oncancel, onpaste: paste, completions, onchips, onrecall, onview }}
+    use:editor={{ value, id, label, placeholder, rows, describedBy: hintId, onchange: onvalue, onsend: send, oncancel, onpaste: paste, completions, chips, onchips, onrecall, onview }}
   ></div>
   {#if math && showPreview && rendered}
     <section class="preview" aria-label={t("Preview")}>

@@ -6,25 +6,22 @@
   import QuestionPager from './QuestionPager.svelte';
 
   /**
-   * Something Codex is waiting on: an approval (a command, file changes, more access) or questions. As in Codex, Enter
-   * approves and Escape declines; the approve button takes focus when the request arrives, so either key works at once.
+   * Something Codex is waiting on: an approval (a command, file changes, more access) or questions. It never takes the
+   * focus, since it can arrive while the learner is typing, and the next space or Enter would then approve it. Once
+   * the learner is in the card, Escape declines.
    */
-  let { request, focus = false }: { request: StudioRequest; focus?: boolean } = $props();
+  let { request }: { request: StudioRequest } = $props();
 
   type Decision = 'accept' | 'acceptForSession' | 'decline';
   let pending = $state<Decision | 'reply' | null>(null);
   const busy = $derived(pending !== null);
-  let approve = $state<HTMLButtonElement>();
+  let card = $state<HTMLElement>();
   const progress = new QuestionProgress();
   const questions = $derived(
     request.method === 'item/tool/requestUserInput'
       ? request.params.questions.map((q): PagedQuestion => ({ id: q.id, header: q.header, title: q.question, options: q.options ?? [], other: q.isOther, secret: q.isSecret }))
       : [],
   );
-
-  $effect(() => {
-    if (focus && approve) approve.focus();
-  });
 
   const title = $derived(
     request.method === 'item/commandExecution/requestApproval'
@@ -36,11 +33,18 @@
           : t('Codex has a question'),
   );
 
+  /** Sends the answer; the card then goes, so a caret that was in it moves to Studio's box rather than nowhere. */
+  async function answer(body: { decision?: string; answers?: Record<string, string[]> }) {
+    const inside = !!card?.contains(document.activeElement);
+    await studio.answer(request, body);
+    if (inside) studio.focusRequest++;
+  }
+
   async function decide(decision: Decision) {
     if (busy) return;
     pending = decision;
     try {
-      await studio.answer(request, { decision });
+      await answer({ decision });
     } catch (e) {
       app.error = e instanceof Error ? e.message : String(e);
     }
@@ -56,7 +60,7 @@
     }
     pending = 'reply';
     try {
-      await studio.answer(request, { answers });
+      await answer({ answers });
     } catch (e) {
       app.error = e instanceof Error ? e.message : String(e);
     }
@@ -73,7 +77,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="request studio-prompt" aria-label={title} onkeydown={keys} role="group">
+<section bind:this={card} class="request studio-prompt" aria-label={title} onkeydown={keys} role="group">
   <h3>{title}</h3>
   {#if request.method === 'item/tool/requestUserInput'}
     <QuestionPager {questions} {progress} {busy} allowEmpty onsubmit={() => void reply()} />
@@ -84,7 +88,7 @@
     {/if}
     {#if request.params.grantRoot}<p>{t("Write access to {folder}", { folder: request.params.grantRoot })}</p>{/if}
     <div class="actions">
-      <button bind:this={approve} class="btn btn-small btn-primary" aria-busy={pending === 'accept'} disabled={busy} onclick={() => decide('accept')} title={t("Enter")}>{t("Approve")}</button>
+      <button class="btn btn-small btn-primary" aria-busy={pending === 'accept'} disabled={busy} onclick={() => decide('accept')}>{t("Approve")}</button>
       <button class="btn btn-small" aria-busy={pending === 'acceptForSession'} disabled={busy} onclick={() => decide('acceptForSession')}>{t("Approve for this chat")}</button>
       <button class="btn btn-small btn-quiet" aria-busy={pending === 'decline'} disabled={busy} onclick={() => decide('decline')} title={t("Esc")}>{t("Decline")}</button>
     </div>
@@ -110,6 +114,12 @@
     font-size: var(--step--2);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* A long command scrolls in its own box, so the buttons under it stay in view. */
+  pre {
+    max-height: 9rem;
+    overflow: auto;
   }
 
   .actions {

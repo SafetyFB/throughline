@@ -1,5 +1,6 @@
 import { api, ApiError, scoped } from './api';
 import { site } from './base';
+import type { ChipRange, SentText } from './editor';
 import { t } from './i18n.svelte';
 import { live } from './live.svelte';
 import type { Ref } from './reader.svelte';
@@ -129,9 +130,24 @@ export type StudioMessage = {
   skills: { name: string; path: string }[];
   mentions: { name: string; path: string }[];
   images: string[];
-  /** Where a hand-off came from, sent to Codex as context. */
-  context?: string;
+  /** The chips as the box holds them, for bringing the message back; the host is not sent them. */
+  chips?: ChipRange[];
 };
+
+/** What the learner's message will look like once Codex has it (the host's `messageInput`). */
+function said(message: StudioMessage, context: string | undefined, id: string): StudioItem {
+  const points = [...message.text];
+  const byte = (offset: number) => new TextEncoder().encode(points.slice(0, offset).join('')).length;
+  const content: StudioUserInput[] = [];
+  if (message.text.trim())
+    content.push({ type: 'text', text: message.text, text_elements: message.elements.map((e) => ({ byteRange: { start: byte(e.start), end: byte(e.end) }, placeholder: null })) });
+  if (context?.trim()) content.push({ type: 'text', text: CONTEXT + context.trim() });
+  for (const mention of message.mentions) content.push({ type: 'mention', ...mention });
+  for (const path of message.images) content.push({ type: 'localImage', path });
+  return { type: 'userMessage', id, content };
+}
+/** A message Codex was told of while it works, until its own copy comes: it reads one when it finishes a step. */
+const added = (item: StudioItem) => item.type === 'userMessage' && item.id.startsWith('outgoing-');
 
 /** The skill course work runs on. Studio attaches it to each new chat itself, so its messages need not name it. */
 const SKILL = 'throughline';
@@ -197,15 +213,16 @@ class StudioStore {
   /** The hand-off the next message comes from, until it is sent or removed. */
   origin = $state<StudioOrigin | null>(null);
   skills = $state<StudioSkill[]>([]);
-  /** Share of the model's context window the thread's last request used. */
-  context = $state<number | null>(null);
   loading = $state(false);
   /** Asks for the caret in Studio's box; Studio takes it once it is on screen, however late it mounts. */
   focusRequest = $state(0);
   /** The last request Studio answered; plain, so answering does not rerun what reads it. */
   focusAnswered = 0;
-  /** Messages sent in this tab, newest last, which the up arrow brings back into an empty box. */
-  sent = $state<string[]>([]);
+  /** Messages sent in this tab, newest last, which the arrows bring back into the box. */
+  sent = $state<SentText[]>([]);
+  #sends = 0;
+  /** The chat Codex has been told to stop working in, until it has or could not be. */
+  stopping = $state<string | null>(null);
   #loaded: Promise<void> | null = null;
   #reading = 0;
   /** Reads of a thread still on their way. */
@@ -252,7 +269,6 @@ class StudioStore {
       this.working = [];
       this.waiting = [];
     }
-    this.context = null;
     this.origin = null;
     this.skills = [];
     this.coursesBefore = null;
@@ -529,38 +545,50 @@ class StudioStore {
     this.turns = [];
     this.activeTurn = null;
     this.pending = [];
-    this.context = null;
     this.#clearError();
   }
 
-  /** A message on its way to Codex, and the turns there were before it. */
-  outgoing = $state<{ text: string; images: string[]; at: number; before: string[] } | null>(null);
+  /** A message on its way to Codex, the turns there were before it, and the running turn it is added to, if any. */
+  outgoing = $state.raw<{ item: StudioItem; at: number; before: string[]; into: string | null } | null>(null);
 
   /** The turns with a message still being sent, which shows at once: Codex can take seconds to begin its turn. */
   get shownTurns(): StudioTurn[] {
     const out = this.outgoing;
     if (!out) return this.turns;
+    const into = this.turns.find((turn) => turn.id === out.into && turn.status === 'inProgress');
+    if (into) return this.turns.map((turn) => (turn === into ? { ...turn, items: [...turn.items, out.item] } : turn));
     const begun = this.turns.find((turn) => !out.before.includes(turn.id));
     if (begun && (begun.status !== 'inProgress' || begun.items.some((i) => i.type === 'userMessage'))) return this.turns;
-    const content = [...(out.text.trim() ? [{ type: 'text', text: out.text }] : []), ...out.images.map((path) => ({ type: 'localImage', path }))];
-    const said = { type: 'userMessage', id: 'outgoing', content } as StudioItem;
-    if (!begun) return [...this.turns, { id: 'outgoing', status: 'inProgress', items: [said], error: null, startedAt: out.at }];
-    return this.turns.map((turn) => (turn === begun ? { ...turn, items: [said, ...turn.items], startedAt: turn.startedAt ?? out.at } : turn));
+    if (!begun) return [...this.turns, { id: 'outgoing', status: 'inProgress', items: [out.item], error: null, startedAt: out.at }];
+    return this.turns.map((turn) => (turn === begun ? { ...turn, items: [out.item, ...turn.items], startedAt: turn.startedAt ?? out.at } : turn));
   }
 
   /** Sends a message: a new turn, or while Codex works, more for the running turn (Codex calls it steering). */
-  async send(message: StudioMessage) {
+  async send({ chips = [], ...message }: StudioMessage) {
     this.#chosen = true;
-    this.outgoing = this.running ? null : { text: message.text, images: message.images ?? [], at: Date.now() / 1000, before: this.turns.map((turn) => turn.id) };
+    const out = {
+      item: said(message, this.origin?.text, `outgoing-${++this.#sends}`),
+      at: Date.now() / 1000,
+      before: this.turns.map((turn) => turn.id),
+      into: this.activeTurn,
+    };
+    this.outgoing = out;
     try {
-      return await this.#send(message);
+      const result = await this.#send(message, chips);
+      if (result.steered) {
+        // It waits in the turn until Codex's copy comes, unless that came first (which cleared `outgoing`).
+        const turn = this.turns.find((x) => x.id === result.turn);
+        if (this.outgoing === out && turn?.status === 'inProgress') turn.items.push(out.item);
+        if (this.outgoing === out) this.outgoing = null;
+      }
+      return result;
     } catch (e) {
-      this.outgoing = null;
+      if (this.outgoing === out) this.outgoing = null;
       throw e;
     }
   }
 
-  async #send(message: StudioMessage) {
+  async #send(message: StudioMessage, chips: ChipRange[]) {
     const thread = this.threadId;
     const origin = this.origin;
     const url = this.url('/api/studio/messages');
@@ -581,7 +609,8 @@ class StudioStore {
       ...(origin ? { context: origin.text } : {}),
     });
     if (this.origin === origin) this.origin = null;
-    if (message.text.trim()) this.sent = [...this.sent.filter((s) => s !== message.text), message.text].slice(-50);
+    // Answers to Codex's questions go out in a form only Codex reads, so they are not brought back.
+    if (message.text.trim() && !parseReply(message.text)) this.sent = [...this.sent.filter((s) => s.text !== message.text), { text: message.text, chips }].slice(-50);
     if (this.threadId !== result.thread || stale) {
       // A new thread's first events can arrive before this reply names it, and were not taken for this chat: read it.
       const fresh = this.threadId !== result.thread;
@@ -596,9 +625,16 @@ class StudioStore {
     return result;
   }
 
+  /** Stops the open chat's turn. The host answers once the turn has ended, restarting a Codex that will not end it. */
   async stop() {
-    if (!this.threadId) return;
-    await api.post(this.url(`/api/studio/threads/${encodeURIComponent(this.threadId)}/interrupt`));
+    const thread = this.threadId;
+    if (!thread || this.stopping === thread) return;
+    this.stopping = thread;
+    try {
+      await api.post(this.url(`/api/studio/threads/${encodeURIComponent(thread)}/interrupt`));
+    } finally {
+      if (this.stopping === thread) this.stopping = null;
+    }
   }
 
   async answer(request: StudioRequest, body: { decision?: string; answers?: Record<string, string[]> }) {
@@ -723,6 +759,12 @@ class StudioStore {
       case 'item/completed': {
         const turn = this.#turn(params.turnId);
         const index = turn.items.findIndex((i) => i.id === params.item.id);
+        if (index < 0 && params.item.type === 'userMessage') {
+          // Codex's copy of a message added to its turn takes the place of the one shown until then.
+          const shown = turn.items.findIndex(added);
+          if (shown >= 0) turn.items.splice(shown, 1);
+          else if (this.outgoing?.into === turn.id) this.outgoing = null;
+        }
         if (index >= 0) {
           // A started message has no text yet; the deltas since then are kept until the completed item replaces them.
           const known = turn.items[index] as Record<string, any>;
@@ -755,11 +797,6 @@ class StudioStore {
       case 'turn/plan/updated':
         this.#turn(params.turnId).plan = params.plan;
         break;
-      case 'thread/tokenUsage/updated': {
-        const usage = params.tokenUsage;
-        if (usage?.modelContextWindow) this.context = Math.min(1, usage.last.totalTokens / usage.modelContextWindow);
-        break;
-      }
       case 'thread/name/updated':
         void this.refreshThreads();
         break;

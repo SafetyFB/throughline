@@ -91,6 +91,14 @@ export const REWRITES: SpecRewrite[] = [
   },
   {
     spec: 'studio.spec.ts',
+    reason: 'A request no longer takes the focus, which could approve it mid-sentence; Escape declines once in the card.',
+    find: `  // The approve button takes focus, so Escape declines at once, as in Codex.
+  await expect(request.getByRole('button', { name: 'Approve', exact: true })).toBeFocused();`,
+    replace: `  await expect(box).toBeFocused();
+  await request.getByRole('button', { name: 'Approve', exact: true }).focus();`,
+  },
+  {
+    spec: 'studio.spec.ts',
     reason: 'Studio attaches the skill itself; its requests no longer name $throughline.',
     find: "toMatch(/^\\$throughline .*Waves/)",
     replace: "toMatch(/^[A-Z].*Waves/)",

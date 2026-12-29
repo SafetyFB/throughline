@@ -192,7 +192,8 @@
 
 {#snippet said(item: StudioItem)}
   {@const content = (item as Extract<StudioItem, { type: 'userMessage' }>).content}
-  <div class="user" class:rise>
+  <!-- One added while Codex works comes in as it is sent, and Codex's copy of it does not. -->
+  <div class="user" class:rise={leading.includes(item) ? rise : item.id.startsWith('outgoing-')}>
     {#each content as input, i (i)}
       {#if input.type === 'text' && input.text.startsWith(CONTEXT)}
         {@const origin = host.studio.text?.('said', input.text.slice(CONTEXT.length)) ?? input.text.slice(CONTEXT.length)}
@@ -319,7 +320,7 @@
   {/if}
 
   {#if working && last && !answer && !(host.studio.hosted && turn.items.at(-1)?.id.startsWith('line-'))}
-    <p class="working" role="status"><LiveDots /><span>{thinking || t("Working…")}</span>{#if took !== null && took >= NOTICEABLE_WAIT}<span class="waited" aria-hidden="true">{elapsed(took)}</span>{/if}</p>
+    <p class="working" role="status"><LiveDots /><span>{studio.stopping && studio.stopping === studio.threadId ? t("Stopping…") : thinking || t("Working…")}</span>{#if took !== null && took >= NOTICEABLE_WAIT}<span class="waited" aria-hidden="true">{elapsed(took)}</span>{/if}</p>
   {/if}
   {#if answer}{@render message(answer)}{/if}
   {#if turn.status === 'interrupted'}
